@@ -10,7 +10,7 @@ export const Route = createRootRoute({ component: Root });
 function CurrentDate() {
   const day = useToday();
   return (
-    <time dateTime={day} className="text-sm text-zinc-500">
+    <time dateTime={day} className="text-sm text-zinc-500 max-[780px]:hidden">
       {new Date(day).toLocaleDateString("en-GB", {
         timeZone: "UTC",
         weekday: "long",
@@ -42,6 +42,9 @@ function Root() {
               className="nav-link"
             >
               Applications
+            </Link>
+            <Link to="/positions" className="nav-link">
+              Positions
             </Link>
             <Link to="/resumes" className="nav-link">
               CVs

@@ -17,7 +17,9 @@ tauri-build.workspace = true
 [dependencies]
 dejapply-core.workspace = true
 log.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 serde.workspace = true
+serde_json.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-log.workspace = true

@@ -1,5 +1,6 @@
 mod applications;
 mod duplicates;
+pub(crate) mod positions;
 mod profile;
 mod resume_files;
 mod resumes;

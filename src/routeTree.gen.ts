@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as PositionsRouteImport } from './routes/positions'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ApplicationsIdRouteImport } from './routes/applications.$id'
 import { Route as ResumesIndexRouteImport } from './routes/resumes.index'
@@ -18,6 +19,11 @@ import { Route as ResumesIdRouteImport } from './routes/resumes.$id'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PositionsRoute = PositionsRouteImport.update({
+  id: '/positions',
+  path: '/positions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -43,6 +49,7 @@ const ResumesIdRoute = ResumesIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/positions': typeof PositionsRoute
   '/profile': typeof ProfileRoute
   '/applications/$id': typeof ApplicationsIdRoute
   '/resumes/$id': typeof ResumesIdRoute
@@ -50,6 +57,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/positions': typeof PositionsRoute
   '/profile': typeof ProfileRoute
   '/applications/$id': typeof ApplicationsIdRoute
   '/resumes/$id': typeof ResumesIdRoute
@@ -58,6 +66,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/positions': typeof PositionsRoute
   '/profile': typeof ProfileRoute
   '/applications/$id': typeof ApplicationsIdRoute
   '/resumes/$id': typeof ResumesIdRoute
@@ -66,12 +75,24 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/profile' | '/applications/$id' | '/resumes/$id' | '/resumes/'
+    | '/'
+    | '/positions'
+    | '/profile'
+    | '/applications/$id'
+    | '/resumes/$id'
+    | '/resumes/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/profile' | '/applications/$id' | '/resumes/$id' | '/resumes'
+  to:
+    | '/'
+    | '/positions'
+    | '/profile'
+    | '/applications/$id'
+    | '/resumes/$id'
+    | '/resumes'
   id:
     | '__root__'
     | '/'
+    | '/positions'
     | '/profile'
     | '/applications/$id'
     | '/resumes/$id'
@@ -80,6 +101,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  PositionsRoute: typeof PositionsRoute
   ProfileRoute: typeof ProfileRoute
   ApplicationsIdRoute: typeof ApplicationsIdRoute
   ResumesIdRoute: typeof ResumesIdRoute
@@ -93,6 +115,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/positions': {
+      id: '/positions'
+      path: '/positions'
+      fullPath: '/positions'
+      preLoaderRoute: typeof PositionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -128,6 +157,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  PositionsRoute: PositionsRoute,
   ProfileRoute: ProfileRoute,
   ApplicationsIdRoute: ApplicationsIdRoute,
   ResumesIdRoute: ResumesIdRoute,

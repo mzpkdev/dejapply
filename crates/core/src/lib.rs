@@ -27,4 +27,5 @@ pub use paths::DataDir;
 pub use profile::*;
 pub use resume::*;
 pub use store::Store;
+pub use store::positions::*;
 pub use watch::ChangeWatcher;

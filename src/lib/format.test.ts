@@ -16,6 +16,7 @@ test("salary ranges read naturally", () => {
   );
   expect(formatSalary({ ...base, min: 20000, max: null }).amount).toMatch(/^from 20.000 PLN/);
   expect(formatSalary({ ...base, min: null, max: null }).amount).toBe("undisclosed PLN / month");
+  expect(formatSalary({ ...base, min: 120, max: 120 }).amount).toBe("120 PLN / month");
   expect(formatSalary({ ...base, min: 1, max: 2 }).contract).toBe("B2B");
 });
 

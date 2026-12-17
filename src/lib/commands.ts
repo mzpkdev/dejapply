@@ -4,8 +4,12 @@ import type { AppInfo } from "../bindings/AppInfo.ts";
 import type { Application } from "../bindings/Application.ts";
 import type { ApplicationSummary } from "../bindings/ApplicationSummary.ts";
 import type { Basics } from "../bindings/Basics.ts";
+import type { JobBoard } from "../bindings/JobBoard.ts";
 import type { NewResume } from "../bindings/NewResume.ts";
 import type { NewTimelineEvent } from "../bindings/NewTimelineEvent.ts";
+import type { Position } from "../bindings/Position.ts";
+import type { PositionGroup } from "../bindings/PositionGroup.ts";
+import type { PositionPage } from "../bindings/PositionPage.ts";
 import type { Profile } from "../bindings/Profile.ts";
 import type { ProfileItem } from "../bindings/ProfileItem.ts";
 import type { ProfileSection } from "../bindings/ProfileSection.ts";
@@ -23,6 +27,12 @@ import type { TimelineEvent } from "../bindings/TimelineEvent.ts";
 // Every command rejects with the error message as a string.
 export const commands = {
   appInfo: () => invoke<AppInfo>("app_info"),
+
+  searchPositions: (board: JobBoard, keyword: string, remote: boolean, page: number) =>
+    invoke<PositionPage>("search_positions", { board, keyword, remote, page }),
+  groupPositions: (listings: Position[]) =>
+    invoke<PositionGroup[]>("group_positions", { listings }),
+  openPosition: ({ board, slug }: Position) => invoke<void>("open_position", { board, slug }),
 
   // Applications (read-only, except adding timeline entries)
   searchApplications: (query: SearchQuery) =>

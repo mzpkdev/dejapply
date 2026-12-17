@@ -1,7 +1,8 @@
 use dejapply_core::{
-    AppInfo, Application, ApplicationSummary, Basics, NewResume, NewTimelineEvent, Origin, Profile,
-    ProfileItem, ProfileSection, Resume, ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate,
-    SearchQuery, Store, TemplateInfo, TimelineEvent,
+    AppInfo, Application, ApplicationSummary, Basics, JobBoard, NewResume, NewTimelineEvent,
+    Origin, Position, PositionGroup, PositionPage, Profile, ProfileItem, ProfileSection, Resume,
+    ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate, SearchQuery, Store, TemplateInfo,
+    TimelineEvent,
 };
 use serde::{Serialize, Serializer};
 use tauri::{AppHandle, State};
@@ -235,4 +236,31 @@ pub async fn save_resume_pdf(
         .map_err(|err| CommandError::Save(err.to_string()))?;
     std::fs::copy(&file.path, &target).map_err(|err| CommandError::Save(err.to_string()))?;
     Ok(Some(target.display().to_string()))
+}
+
+// Available positions
+
+#[tauri::command]
+pub async fn search_positions(
+    board: JobBoard,
+    keyword: String,
+    remote: bool,
+    page: u32,
+) -> Result<PositionPage, String> {
+    crate::positions::search(board, &keyword, remote, page).await
+}
+
+#[tauri::command]
+pub fn group_positions(
+    state: State<'_, AppState>,
+    listings: Vec<Position>,
+) -> CommandResult<Vec<PositionGroup>> {
+    with_store(&state, |store| store.group_positions(listings))
+}
+
+#[tauri::command]
+pub fn open_position(app: AppHandle, board: JobBoard, slug: String) -> CommandResult<()> {
+    let url = board.posting_url(&slug).ok_or(CommandError::NoPostingUrl)?;
+    app.opener().open_url(url, None::<&str>)?;
+    Ok(())
 }

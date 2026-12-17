@@ -9,6 +9,7 @@ import {
   Clock,
   FileText,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   UserRound,
@@ -31,6 +32,7 @@ const icons = {
   arrowLeft: ArrowLeft,
   arrowUpRight: ArrowUpRight,
   plus: Plus,
+  refresh: RefreshCw,
   close: X,
 };
 

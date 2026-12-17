@@ -62,13 +62,15 @@ const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0
 
 export function formatSalary({ contract, min, max, currency, period }: SalaryRange) {
   const amount =
-    min != null && max != null
-      ? `${numberFormat.format(min)}–${numberFormat.format(max)}`
-      : min != null
-        ? `from ${numberFormat.format(min)}`
-        : max != null
-          ? `up to ${numberFormat.format(max)}`
-          : "undisclosed";
+    min != null && min === max
+      ? numberFormat.format(min)
+      : min != null && max != null
+        ? `${numberFormat.format(min)}–${numberFormat.format(max)}`
+        : min != null
+          ? `from ${numberFormat.format(min)}`
+          : max != null
+            ? `up to ${numberFormat.format(max)}`
+            : "undisclosed";
   return {
     contract: contractLabels[contract],
     amount: `${amount} ${currency} / ${periodLabels[period]}`,

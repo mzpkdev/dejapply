@@ -12,6 +12,25 @@ entry can carry private details and notes that are never printed; they give an a
 context to tailor well. **Resumes** are tailored copies of the profile, edited per job in the
 app or over MCP and exported to PDF with an HTML + CSS template.
 
+## Available positions
+
+Open **Positions** to browse the Polish No Fluff Jobs board and Just Join IT. Search sends
+the submitted keywords and remote preference to both public sites. Use the source tabs
+to filter the combined results. **Load more** requests the next page from the selected
+sources. No Fluff Jobs exposes up to five pages of exact matches. **Refresh** starts over
+from the first page. Listings stay in memory and opening one launches your browser.
+
+Repeated posting IDs or links appear once. When one listing on each board matches on
+employer, title, seniority, work mode and city list (cities ignored for remote work),
+**Possible duplicate** keeps both links together. Ambiguous matches stay separate.
+**Already applied** means a posting URL or board ID matched your journal. **Similar
+application** is a weaker company or agency and title match. These comparisons run locally
+and never create or change applications.
+
+The scrapers read embedded data from public search pages. If either site changes its
+markup, the other board can still show results. To check both live, run
+`cargo test -p dejapply live_positions -- --ignored`.
+
 ## Architecture
 
 ```

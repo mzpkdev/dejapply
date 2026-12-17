@@ -1,4 +1,5 @@
 mod commands;
+mod positions;
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -48,6 +49,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::search_positions,
+            commands::group_positions,
+            commands::open_position,
             commands::search_applications,
             commands::get_application,
             commands::add_timeline_event,
