@@ -316,6 +316,36 @@ impl Cdp {
 mod tests {
     use super::*;
 
+    #[test]
+    #[ignore = "starts a real browser"]
+    fn timeline_repeats_footer_and_page_numbers() {
+        let mut content = crate::templates::sample_content();
+        content.basics.footer_note = "Consent granted".into();
+        content.experience[0].bullets = (1..=90).map(|i| format!("Achievement {i}")).collect();
+        let data = crate::DataDir::at("/nonexistent");
+        for name in ["timeline", "timeline-single"] {
+            let template = crate::templates::get(&data, name).unwrap();
+            let html = crate::templates::render(&template, &content).unwrap();
+            let pdf = html_to_pdf(&html).unwrap();
+            let document = lopdf::Document::load_mem(&pdf).unwrap();
+            let pages = document.get_pages();
+            assert!(pages.len() >= 2);
+            for &page in pages.keys() {
+                let text = document.extract_text(&[page]).unwrap();
+                let compact = text.split_whitespace().collect::<String>();
+                assert_eq!(
+                    compact.matches("Consentgranted").count(),
+                    1,
+                    "{name} page {page}"
+                );
+                assert!(
+                    compact.contains(&format!("{page}of{}", pages.len())),
+                    "{name} page {page}"
+                );
+            }
+        }
+    }
+
     /// Needs a Chromium-based browser: `cargo test -p dejapply-core -- --ignored pdf`.
     /// Set DEJAPPLY_PDF_OUT to a folder to keep the PDFs for a look.
     #[test]

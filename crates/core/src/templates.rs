@@ -170,6 +170,7 @@ pub(crate) fn render(template: &Template, content: &ResumeContent) -> Result<Str
     let mut env = Environment::new();
     env.add_function("quicksand", quicksand);
     env.add_filter("month", month);
+    env.add_filter("page_note", page_note);
     env.add_filter("daterange", daterange);
     env.add_template_owned("resume.html", template.html.clone())
         .map_err(|err| Error::Template(format!("{err:#}")))?;
@@ -181,6 +182,27 @@ pub(crate) fn render(template: &Template, content: &ResumeContent) -> Result<Str
             })
         })
         .map_err(|err| Error::Template(format!("{err:#}")))
+}
+
+/// Fit a short note into the timeline's 16 mm page margin. Leave longer notes in
+/// the document flow, where they can wrap freely. Hex escaping keeps user text
+/// inside the CSS string even if it contains quotes, backslashes or </style>.
+fn page_note(note: &str) -> Option<String> {
+    use std::fmt::Write as _;
+
+    // Allow roughly four lines at 6.8 pt, including explicit line breaks.
+    let lines: usize = note
+        .lines()
+        .map(|line| line.chars().count().div_ceil(120).max(1))
+        .sum();
+    if lines > 4 || note.trim().is_empty() {
+        return None;
+    }
+    let mut css = String::new();
+    for ch in note.chars() {
+        write!(css, "\\{:x} ", ch as u32).expect("writing to a string");
+    }
+    Some(css)
 }
 
 const MONTHS: [&str; 12] = [
@@ -331,6 +353,45 @@ mod tests {
             );
             assert!(html.contains("@page"), "{name} inlines its stylesheet");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn timeline_sidebar_order_and_footer() -> Result<()> {
+        let mut content = sample_content();
+        for title in ["Open Source", "Specializations"] {
+            content.custom_sections.push(crate::ResumeCustomSection {
+                title: title.into(),
+                ..Default::default()
+            });
+        }
+        content.basics.footer_note = r#""</style><script>bad()</script>\"#.into();
+        content.skills[0].skills.push("Go".into());
+        for name in ["timeline", "timeline-single"] {
+            let html = render(&built_in(name).unwrap(), &content)?;
+            assert!(!html.contains("<script>"));
+            assert!(html.contains(r#"content: "\22 \3c "#));
+            assert!(html.contains("<li>Rust</li>"));
+            assert!(html.contains("<li>Go</li>"));
+            let headings = [
+                "Summary",
+                "Specializations",
+                "Programming",
+                "Languages",
+                "Open Source",
+                "Education",
+                "Certifications",
+                "Speaking",
+            ];
+            let positions = headings.map(|title| {
+                let heading = format!("<h2>{title}</h2>");
+                assert_eq!(html.matches(&heading).count(), 1, "{name}: {title}");
+                html.find(&heading).unwrap()
+            });
+            assert!(positions.is_sorted(), "{name}");
+        }
+        assert!(page_note(&"a".repeat(600)).is_none());
+        assert!(page_note("1\n2\n3\n4\n5").is_none());
         Ok(())
     }
 

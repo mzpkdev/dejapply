@@ -1,6 +1,27 @@
 @page {
   size: A4;
-  margin: 8mm 0;
+  margin: 6mm 0 16mm;
+
+  @bottom-center {
+    font:
+      500 6.8pt/1.2 Quicksand,
+      sans-serif;
+    color: #505258;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    padding-bottom: 1mm;
+    width: 184mm;
+  }
+
+  @bottom-right {
+    content: counter(page) " of " counter(pages);
+    padding: 0 4mm 2mm 0;
+    vertical-align: bottom;
+    font:
+      7pt Quicksand,
+      sans-serif;
+    color: #505258;
+  }
 }
 
 @page :first {
@@ -11,7 +32,7 @@
   --muted: #505258;
   --gutter: 6mm;
   font:
-    500 9.5pt/1.45 Quicksand,
+    500 9pt/1.36 Quicksand,
     "Segoe UI",
     sans-serif;
   color: #202124;
@@ -81,16 +102,16 @@ a {
 }
 
 aside {
-  font-size: 9pt;
+  font-size: 8.6pt;
 }
 
 section + section,
 main + aside {
-  margin-top: 4.5mm;
+  margin-top: 4mm;
 }
 
 h2 {
-  font-size: 11pt;
+  font-size: 10pt;
   font-weight: 400;
   text-transform: uppercase;
   margin-bottom: 2.5mm;
@@ -98,7 +119,7 @@ h2 {
 }
 
 h3 {
-  font-size: 12pt;
+  font-size: 11pt;
   font-weight: 600;
 }
 
@@ -106,13 +127,15 @@ strong {
   font-weight: 650;
 }
 
-article,
+aside article,
+.job,
+.project,
 li {
   break-inside: avoid;
 }
 
 article + article {
-  margin-top: 4mm;
+  margin-top: 3.5mm;
 }
 
 aside article + article {
@@ -125,7 +148,8 @@ aside article + article {
   border-left: 0.5pt solid #76787b;
 }
 
-.job {
+.job,
+.project {
   break-after: avoid;
 }
 
@@ -142,18 +166,20 @@ aside article + article {
 .date,
 .tech,
 aside a {
-  font-size: 8.4pt;
+  font-size: 8pt;
   color: var(--muted);
 }
 
 .role {
-  font-size: 10pt;
+  font-size: 9.5pt;
   color: var(--muted);
 }
 
 p {
   margin-top: 1mm;
   white-space: pre-line;
+  orphans: 2;
+  widows: 2;
 }
 
 ul {
@@ -162,7 +188,7 @@ ul {
 }
 
 li + li {
-  margin-top: 0.6mm;
+  margin-top: 0.4mm;
 }
 
 .tech span {
@@ -173,8 +199,17 @@ li + li {
 footer {
   margin: 5mm var(--gutter) 0;
   color: var(--muted);
-  font-size: 7.5pt;
+  font-size: 6.8pt;
+  line-height: 1.2;
   text-align: center;
   white-space: pre-line;
   break-inside: avoid;
+}
+
+.skills {
+  padding-left: 4.5mm;
+}
+
+.skills li + li {
+  margin-top: 0;
 }

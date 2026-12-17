@@ -43,7 +43,10 @@ path skips the move.
 A new resume starts as a copy of everything printable in the profile. Trim, reorder and reword
 it for the job. Use custom sections for courses, talks or other entries. Their titles,
 subtitles, dates and URLs print on the CV. Private entry details stay in the profile.
-The optional footer note in Basics prints once at the end of the CV.
+The optional footer note in Basics prints at the end of Classic. Timeline PDFs repeat
+short notes and page numbers in the bottom margin. Longer notes print once at the end.
+Timeline places custom sections named “Specializations” before skill groups and
+“Open Source” after languages. Other custom sections follow certifications.
 
 Choose `classic` for a simple layout, `timeline` for a work history with a compact sidebar,
 or `timeline-single` for a single reading column. Both timeline layouts embed

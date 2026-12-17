@@ -13,3 +13,41 @@ address div {
   max-width: 100%;
   margin-right: 3mm;
 }
+
+aside article > * {
+  display: inline;
+}
+
+aside article > * + *::before {
+  content: " · ";
+}
+
+aside article + article {
+  margin-top: 1mm;
+}
+
+section + section,
+main + aside {
+  margin-top: 3mm;
+}
+
+h2 {
+  margin-bottom: 1.5mm;
+}
+
+:root {
+  font-size: 8.6pt;
+  line-height: 1.28;
+}
+
+aside {
+  font-size: 8.3pt;
+}
+
+li + li {
+  margin-top: 0.2mm;
+}
+
+article + article {
+  margin-top: 2.5mm;
+}

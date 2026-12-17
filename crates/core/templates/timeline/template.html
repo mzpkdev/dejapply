@@ -1,4 +1,5 @@
-{%- set basics = resume.basics -%} {%- macro link(url) -%}
+{%- set basics = resume.basics -%} {%- set note = basics.footerNote | page_note -%} {%- set
+specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- macro link(url) -%}
 <a href="{{ url }}">{{ url | replace("https://", "") | replace("http://", "") }}</a>
 {%- endmacro -%} {%- macro description(entry) -%} {% if entry.summary %}
 <p>{{ entry.summary }}</p>
@@ -10,7 +11,22 @@
 </ul>
 {% endif %} {% if entry.technologies %}
 <p class="tech">{% for tech in entry.technologies %}<span>{{ tech }}</span> {% endfor %}</p>
-{% endif %} {%- endmacro -%}
+{% endif %} {%- endmacro -%} {%- macro custom(section) -%}
+<section>
+  <h2>{{ section.title }}</h2>
+  {% for item in section.items %}
+  <article>
+    {% if item.date %}
+    <div class="date">{{ item.date | month }}</div>
+    {% endif %}
+    <strong>{{ item.title }}</strong>
+    {% if item.subtitle %}
+    <div>{{ item.subtitle }}</div>
+    {% endif %} {% if item.url %}{{ link(item.url) }}{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{%- endmacro -%}
 <!doctype html>
 <html lang="en">
   <head>
@@ -19,6 +35,16 @@
     <style>
       {{ quicksand() }}
       {{ css }}
+      {% if note %}
+      @page {
+        @bottom-center {
+          content: "{{ note }}";
+        }
+      }
+      @media print {
+        footer { display: none; }
+      }
+      {% endif %}
     </style>
   </head>
   <body>
@@ -64,11 +90,13 @@
           <h2>Projects</h2>
           {% for project in resume.projects %}
           <article>
-            <h3>{{ project.name }}</h3>
-            {% if project.role %}
-            <div class="role">{{ project.role }}</div>
-            {% endif %} {% if project.url %}{{ link(project.url) }}{% endif %} {{
-            description(project) }}
+            <div class="project">
+              <h3>{{ project.name }}</h3>
+              {% if project.role %}
+              <div class="role">{{ project.role }}</div>
+              {% endif %} {% if project.url %}{{ link(project.url) }}{% endif %}
+            </div>
+            {{ description(project) }}
           </article>
           {% endfor %}
         </section>
@@ -82,21 +110,25 @@
           <h2>Summary</h2>
           <p>{{ basics.summary }}</p>
         </section>
-        {% endif %} {% if resume.skills %}
+        {% endif %} {% for section in resume.customSections if section.title | trim | lower ==
+        specialties %} {{ custom(section) }} {% endfor %} {% for group in resume.skills %}
         <section>
-          <h2>Skills</h2>
-          {% for group in resume.skills %}
-          <article><strong>{{ group.category }}</strong> · {{ group.skills | join(", ") }}</article>
-          {% endfor %}
+          <h2>{{ group.category or "Skills" }}</h2>
+          <ul class="skills">
+            {% for skill in group.skills %}
+            <li>{{ skill }}</li>
+            {% endfor %}
+          </ul>
         </section>
-        {% endif %} {% if resume.languages %}
+        {% endfor %} {% if resume.languages %}
         <section>
           <h2>Languages</h2>
           {% for lang in resume.languages %}
           <div>{{ [lang.language, lang.level] | select | join(" — ") }}</div>
           {% endfor %}
         </section>
-        {% endif %} {% if resume.education %}
+        {% endif %} {% for section in resume.customSections if section.title | trim | lower ==
+        open_source %} {{ custom(section) }} {% endfor %} {% if resume.education %}
         <section>
           <h2>Education</h2>
           {% for school in resume.education %}
@@ -127,22 +159,8 @@
           </article>
           {% endfor %}
         </section>
-        {% endif %} {% for section in resume.customSections %}
-        <section>
-          <h2>{{ section.title }}</h2>
-          {% for item in section.items %}
-          <article>
-            {% if item.date %}
-            <div class="date">{{ item.date | month }}</div>
-            {% endif %}
-            <strong>{{ item.title }}</strong>
-            {% if item.subtitle %}
-            <div>{{ item.subtitle }}</div>
-            {% endif %} {% if item.url %}{{ link(item.url) }}{% endif %}
-          </article>
-          {% endfor %}
-        </section>
-        {% endfor %}
+        {% endif %} {% for section in resume.customSections if section.title | trim | lower not in
+        [specialties, open_source] %} {{ custom(section) }} {% endfor %}
       </aside>
     </div>
     {% if basics.footerNote %}
