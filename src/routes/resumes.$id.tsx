@@ -3,7 +3,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { ResumeBuilder } from "../features/resumes/index.ts";
 import { commands, keys } from "../lib/commands.ts";
-import { ErrorMessage } from "../ui-toolkit/index.ts";
+import { ErrorMessage, Icon } from "../ui-toolkit/index.ts";
 
 export const Route = createFileRoute("/resumes/$id")({
   component: ResumePage,
@@ -16,7 +16,7 @@ function ResumePage() {
   return (
     <main key={id} className="page-width flex max-w-[110rem] flex-col gap-4 py-6">
       <Link to="/resumes" className="text-sm text-zinc-500 hover:text-zinc-900">
-        ← All CVs
+        <Icon name="arrowLeft" /> All CVs
       </Link>
       {resume.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       {resume.isError && <ErrorMessage>{String(resume.error)}</ErrorMessage>}

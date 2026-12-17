@@ -15,7 +15,7 @@ export function LinksEditor({
       items={value}
       onChange={onChange}
       blank={() => ({ label: "", url: "" })}
-      addLabel="+ Add link"
+      addLabel="Add link"
       noun="link"
       movable={false}
       rowClassName="flex items-end gap-2"

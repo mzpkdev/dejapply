@@ -122,9 +122,16 @@
   @apply border-b border-zinc-300 bg-transparent px-2 font-normal text-zinc-900 focus-within:border-accent focus-within:shadow-[0_1px_0_var(--color-accent)] hover:border-accent focus:outline-none data-invalid:border-rose-500;
 }
 
+@utility nav-link {
+  @apply flex items-center text-sm font-medium text-zinc-500 decoration-2 underline-offset-[6px] [text-decoration-skip-ink:none];
+  &:hover,
+  &[aria-current="page"] {
+    @apply text-accent underline;
+  }
+}
+
 @utility tab-link {
   @apply -mb-px flex items-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap text-zinc-500 hover:border-current hover:text-accent;
-  &[aria-current="page"],
   &[data-state="checked"] {
     @apply border-accent text-accent;
   }

@@ -6,6 +6,7 @@ import type { Resume } from "../../bindings/Resume.ts";
 import { commands, keys } from "../../lib/commands.ts";
 import {
   Button,
+  Icon,
   cn,
   Select,
   ConfirmButton,
@@ -244,7 +245,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
                 document.getElementById("resume-exports")?.scrollIntoView({ block: "nearest" })
               }
             >
-              Exports ({resume.exports.length}) ↓
+              Exports ({resume.exports.length}) <Icon name="arrowDown" />
             </Button>
           </div>
           <ResumePreview content={current.content} template={current.template} />

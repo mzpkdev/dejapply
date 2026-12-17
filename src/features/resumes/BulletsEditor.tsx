@@ -13,7 +13,7 @@ export function BulletsEditor({
       items={value}
       onChange={onChange}
       blank={() => ""}
-      addLabel="+ Add bullet"
+      addLabel="Add bullet"
       noun="bullet"
       renderRow={(bullet, index, update) => (
         <TextAreaField

@@ -1,6 +1,8 @@
 import { Portal } from "@ark-ui/react/portal";
 import { Toast, Toaster as ArkToaster, createToaster } from "@ark-ui/react/toast";
 
+import { Icon } from "../primitives/Icon.tsx";
+
 /** Call `toaster.success({ title, description })` or `toaster.error(...)` from anywhere. */
 export const toaster = createToaster({ placement: "bottom-end", overlap: true, gap: 12 });
 
@@ -24,7 +26,7 @@ export function ToastHost() {
               aria-label="Dismiss"
               className="text-xs text-zinc-500 hover:text-zinc-900"
             >
-              ✕
+              <Icon name="close" />
             </Toast.CloseTrigger>
           </Toast.Root>
         )}

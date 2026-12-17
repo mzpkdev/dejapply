@@ -1,6 +1,7 @@
 import { TagsInput } from "@ark-ui/react/tags-input";
 
 import { cn } from "../cn.ts";
+import { Icon } from "../primitives/Icon.tsx";
 
 /** A labelled list-of-strings input: type a value and press Enter or a comma to add a tag. */
 export function TagsField({
@@ -46,7 +47,7 @@ export function TagsField({
                     aria-label={`Remove ${tag}`}
                     className="px-1 text-zinc-500 hover:text-zinc-900"
                   >
-                    ✕
+                    <Icon name="close" />
                   </TagsInput.ItemDeleteTrigger>
                 </TagsInput.ItemPreview>
                 <TagsInput.ItemInput

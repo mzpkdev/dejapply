@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { commands, keys } from "../../lib/commands.ts";
 import { employer, formatDate } from "../../lib/format.ts";
-import { Button, Dialog, Portal, ErrorMessage, Icon, Input, cn } from "../../ui-toolkit/index.ts";
+import { Button, Dialog, Portal, ErrorMessage, Icon, Input } from "../../ui-toolkit/index.ts";
 import { StatusBadge } from "./StatusBadge.tsx";
 
 // Keep normal links and Tab order. Arrows move between results and back to the search field.
@@ -29,7 +29,7 @@ export function navigateResults(event: KeyboardEvent<HTMLElement>) {
   }
 }
 
-export function QuickFind({ compact = false }: { compact?: boolean } = {}) {
+export function QuickFind({ showTrigger = false }: { showTrigger?: boolean }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -70,25 +70,18 @@ export function QuickFind({ compact = false }: { compact?: boolean } = {}) {
       lazyMount
       unmountOnExit
     >
-      <Dialog.Trigger asChild>
-        <Button
-          variant="ghost"
-          aria-keyshortcuts="Control+k Meta+k"
-          aria-label="Quick find"
-          className={cn(
-            "flex shrink-0 items-center gap-2 px-0 text-sm",
-            compact ? "absolute right-2" : "ml-auto",
-          )}
-        >
-          {!compact && (
-            <>
-              <Icon name="search" />
-              Quick find
-            </>
-          )}
-          <kbd className="font-sans text-xs font-normal">Ctrl K</kbd>
-        </Button>
-      </Dialog.Trigger>
+      {showTrigger && (
+        <Dialog.Trigger asChild>
+          <Button
+            variant="ghost"
+            aria-keyshortcuts="Control+k Meta+k"
+            aria-label="Quick find"
+            className="absolute right-2 flex shrink-0 items-center px-0 text-sm"
+          >
+            <kbd className="font-sans text-xs font-normal">Ctrl K</kbd>
+          </Button>
+        </Dialog.Trigger>
+      )}
       <Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-zinc-900/20" />
         <Dialog.Positioner className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh]">
@@ -116,7 +109,10 @@ export function QuickFind({ compact = false }: { compact?: boolean } = {}) {
               onChange={(event) => setText(event.target.value)}
             />
             <Dialog.Description className="text-xs text-zinc-500">
-              {query.text ? "Latest matches" : "Recent applications"} · ↑ ↓ to move · Enter to open
+              {query.text ? "Latest matches" : "Recent applications"} ·{" "}
+              <span className="sr-only">Up and down arrows</span>
+              <Icon name="arrowUp" />
+              <Icon name="arrowDown" /> to move · Enter to open
             </Dialog.Description>
             {results.isError && <ErrorMessage>{String(results.error)}</ErrorMessage>}
             {results.isPending && <output>Searching…</output>}
@@ -153,7 +149,7 @@ export function QuickFind({ compact = false }: { compact?: boolean } = {}) {
                 className="text-sm font-medium text-accent"
                 onClick={() => changeOpen(false)}
               >
-                See all results →
+                See all results <Icon name="arrowRight" />
               </Link>
             )}
           </Dialog.Content>

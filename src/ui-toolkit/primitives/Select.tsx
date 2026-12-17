@@ -3,6 +3,7 @@ import { Select as ArkSelect, createListCollection } from "@ark-ui/react/select"
 import { useMemo } from "react";
 
 import { cn } from "../cn.ts";
+import { Icon } from "./Icon.tsx";
 
 export type SelectOption = { value: string; label: string };
 
@@ -65,7 +66,7 @@ export function Select({
         >
           <ArkSelect.ValueText placeholder={placeholder} className="truncate" />
           <ArkSelect.Indicator className="text-zinc-400" aria-hidden>
-            ▾
+            <Icon name="chevronDown" />
           </ArkSelect.Indicator>
         </ArkSelect.Trigger>
       </ArkSelect.Control>
@@ -79,7 +80,9 @@ export function Select({
                 className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 data-disabled:opacity-40 data-highlighted:bg-zinc-100 data-[state=checked]:font-medium"
               >
                 <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
-                <ArkSelect.ItemIndicator aria-hidden>✓</ArkSelect.ItemIndicator>
+                <ArkSelect.ItemIndicator aria-hidden>
+                  <Icon name="check" />
+                </ArkSelect.ItemIndicator>
               </ArkSelect.Item>
             ))}
           </ArkSelect.Content>

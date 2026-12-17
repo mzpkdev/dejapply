@@ -68,7 +68,7 @@ function ApplicationList() {
             onChange={(event) => setSearch({ q: event.target.value || undefined })}
             className="h-10 min-w-0 pr-12 pl-9 text-base max-[980px]:text-sm"
           />
-          <QuickFind compact />
+          <QuickFind showTrigger />
         </div>
       </div>
       <ChipGroup
@@ -89,7 +89,10 @@ function ApplicationList() {
       )}
       {rows?.length === 0 && !applications.isPlaceholderData && (
         <EmptyState>
-          <Icon name={filtered ? "search" : "spark"} className="mx-auto mb-2 size-6 text-accent" />
+          <Icon
+            name={filtered ? "search" : "spark"}
+            className="mx-auto mb-2 block size-6 text-accent"
+          />
           <h2 className="mb-1 font-serif text-xl font-semibold text-zinc-900">
             {filtered ? "No matching applications" : "Ready for your first application?"}
           </h2>
@@ -114,7 +117,7 @@ function ApplicationList() {
                 to="/profile"
                 className="mt-4 inline-block font-semibold text-accent hover:underline"
               >
-                Start with your profile →
+                Start with your profile <Icon name="arrowRight" />
               </Link>
             </>
           )}
@@ -134,7 +137,7 @@ function ApplicationList() {
                 <th className="font-medium">Position</th>
                 <th className="w-[21%] font-medium">Location</th>
                 <th aria-sort="descending" className="w-[12%] font-medium">
-                  Applied <span aria-hidden="true">↓</span>
+                  Applied <Icon name="arrowDown" />
                 </th>
                 <th className="w-[14%] font-medium max-[980px]:w-[17%]">Status</th>
               </tr>
@@ -172,12 +175,10 @@ function ApplicationList() {
                   <td className="py-2 pr-3">
                     <div className="flex items-center justify-between">
                       <StatusBadge status={app.status} className="max-[980px]:text-xs" />
-                      <span
-                        aria-hidden="true"
+                      <Icon
+                        name="arrowUpRight"
                         className="pointer-events-none text-accent opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-                      >
-                        ↗
-                      </span>
+                      />
                     </div>
                   </td>
                 </tr>
@@ -198,7 +199,11 @@ function ApplicationList() {
               </>
             )}
           </output>
-          <span>↑ ↓ to navigate · Enter to open</span>
+          <span>
+            <span className="sr-only">Up and down arrows</span>
+            <Icon name="arrowUp" />
+            <Icon name="arrowDown" /> to navigate · Enter to open
+          </span>
         </div>
       )}
     </main>

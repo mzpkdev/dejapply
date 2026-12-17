@@ -53,7 +53,7 @@ export function ApplicationDetails({ app }: { app: Application }) {
                   onClick={() => openPosting.mutate()}
                   className="ml-2 text-sm"
                 >
-                  Open posting ↗
+                  Open posting <Icon name="arrowUpRight" />
                 </Button>
               )}
             </Fact>

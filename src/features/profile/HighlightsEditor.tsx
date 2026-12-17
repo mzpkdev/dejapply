@@ -9,7 +9,7 @@ export function HighlightsEditor({ value, onChange }: EditorProps<Highlight[]>) 
       items={value}
       onChange={onChange}
       blank={() => ({ bullet: "", details: "" })}
-      addLabel="+ Add highlight"
+      addLabel="Add highlight"
       noun="highlight"
       rowClassName="flex gap-2 py-2"
       renderRow={(highlight, index, update) => (

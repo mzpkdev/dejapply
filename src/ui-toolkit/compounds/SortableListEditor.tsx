@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { moveItem, removeAt, replaceAt } from "../list.ts";
 import { Button } from "../primitives/Button.tsx";
+import { Icon } from "../primitives/Icon.tsx";
 import { RowControls } from "./RowControls.tsx";
 
 /**
@@ -55,7 +56,7 @@ export function SortableListEditor<T>({
         className="self-start"
         onClick={() => onChange([...items, blank()])}
       >
-        {addLabel}
+        <Icon name="plus" /> {addLabel}
       </Button>
     </fieldset>
   );

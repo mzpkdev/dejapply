@@ -45,7 +45,7 @@ function ResumesPage() {
       {resumes.isPending && <output className="text-sm text-zinc-500">Loading CVs…</output>}
       {resumes.data?.length === 0 && (
         <EmptyState className="bg-surface">
-          <Icon name="file" className="mx-auto mb-2 size-7 text-accent" />
+          <Icon name="file" className="mx-auto mb-2 block size-7 text-accent" />
           <h2 className="mb-1 font-serif text-xl font-semibold text-zinc-900">
             Your first CV starts here
           </h2>

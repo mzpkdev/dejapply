@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { ResumeFile } from "../../bindings/ResumeFile.ts";
 import { commands } from "../../lib/commands.ts";
 import { formatBytes, formatTimestamp } from "../../lib/format.ts";
-import { Button, ErrorMessage } from "../../ui-toolkit/index.ts";
+import { Button, ErrorMessage, Icon } from "../../ui-toolkit/index.ts";
 
 export function ExportList({ files }: { files: ResumeFile[] }) {
   const open = useMutation({ mutationFn: (fileId: number) => commands.openResumeFile(fileId) });
@@ -33,7 +33,7 @@ export function ExportList({ files }: { files: ResumeFile[] }) {
                 variant="link"
                 size="xs"
               >
-                Open ↗
+                Open <Icon name="arrowUpRight" />
               </Button>
             </li>
           ))}

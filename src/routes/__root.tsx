@@ -9,7 +9,7 @@ export const Route = createRootRoute({ component: Root });
 function CurrentDate() {
   const day = useToday();
   return (
-    <time dateTime={day} className="hidden text-sm text-zinc-500 min-[826px]:block">
+    <time dateTime={day} className="text-sm text-zinc-500">
       {new Date(day).toLocaleDateString("en-GB", {
         timeZone: "UTC",
         weekday: "long",
@@ -41,16 +41,16 @@ function Root() {
               to="/"
               activeOptions={{ exact: true, includeSearch: false }}
               aria-current={path.startsWith("/applications/") ? "page" : undefined}
-              className="tab-link"
+              className="nav-link"
             >
               Applications
             </Link>
-            <Link to="/resumes" className="tab-link">
+            <Link to="/resumes" className="nav-link">
               CVs
             </Link>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-5">
-            {path === "/" ? <CurrentDate /> : <QuickFind />}
+            <CurrentDate />
             <Link
               to="/profile"
               aria-label="Profile settings"
@@ -66,6 +66,7 @@ function Root() {
           </div>
         </div>
       </header>
+      {path !== "/" && <QuickFind />}
       <Outlet />
       <ToastHost />
     </>

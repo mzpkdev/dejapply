@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 
 import {
   Button,
+  Icon,
   Collapsible,
   RowControls,
   Select,
@@ -79,7 +80,7 @@ export function EntrySection<T>({
               setOpen(items.length);
             }}
           >
-            + Blank
+            <Icon name="plus" /> Blank
           </Button>
         </div>
       </div>
