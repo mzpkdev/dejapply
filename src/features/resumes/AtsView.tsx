@@ -34,12 +34,17 @@ export function AtsView({ resume }: { resume: Resume }) {
 
   return (
     <section aria-label="Extracted PDF text" className="flex flex-col gap-3">
+      {text.data.readingOrderWarning && (
+        <output className="border-l-2 border-amber-700 bg-amber-50 px-3 py-2 text-sm text-zinc-800">
+          <strong className="block font-semibold text-amber-700">Check the reading order</strong>
+          {text.data.readingOrderWarning}
+        </output>
+      )}
       <p className="text-xs text-zinc-600">
-        Text from the exported PDF in one parser’s reading order. Other systems may read columns
-        differently.
+        Déjà Apply reads the PDF in content order. Other parsers may read columns differently.
       </p>
       <pre className="border border-zinc-200 bg-white p-4 font-mono text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap select-text">
-        {text.data.trim() ? text.data : "No text found in this PDF."}
+        {text.data.text.trim() ? text.data.text : "No text found in this PDF."}
       </pre>
     </section>
   );

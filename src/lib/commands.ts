@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AppInfo } from "../bindings/AppInfo.ts";
 import type { Application } from "../bindings/Application.ts";
 import type { ApplicationSummary } from "../bindings/ApplicationSummary.ts";
+import type { AtsText } from "../bindings/AtsText.ts";
 import type { Basics } from "../bindings/Basics.ts";
 import type { JobBoard } from "../bindings/JobBoard.ts";
 import type { NewResume } from "../bindings/NewResume.ts";
@@ -76,7 +77,7 @@ export const commands = {
     invoke<string>("render_resume_preview", { content, template }),
   /** Exports the saved resume to PDF and stores it among its exports. */
   exportResumePdf: (id: number) => invoke<ResumeFile>("export_resume_pdf", { id }),
-  resumeAtsText: (id: number) => invoke<string>("resume_ats_text", { id }),
+  resumeAtsText: (id: number) => invoke<AtsText>("resume_ats_text", { id }),
   /** Exports, then asks where to save a copy. Resolves to the path, or null if cancelled. */
   saveResumePdf: (id: number) => invoke<string | null>("save_resume_pdf", { id }),
 };

@@ -7,8 +7,8 @@ use super::resume_files::{Export, sha256_hex};
 use crate::templates::{self, DEFAULT_TEMPLATE};
 use crate::time::now;
 use crate::{
-    Error, NewResume, Result, Resume, ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate,
-    Template, TemplateInfo,
+    AtsText, Error, NewResume, Result, Resume, ResumeContent, ResumeFile, ResumeSummary,
+    ResumeUpdate, Template, TemplateInfo,
 };
 
 impl Store {
@@ -139,6 +139,11 @@ impl Store {
     /// creation time, so a fresh print would be stored as a new file every time.
     pub fn export_resume_pdf(&mut self, id: i64) -> Result<ResumeFile> {
         let resume = self.resume(id)?;
+        self.export_saved_resume(&resume)
+    }
+
+    fn export_saved_resume(&mut self, resume: &Resume) -> Result<ResumeFile> {
+        let id = resume.id;
         let html = self.render_resume(&resume.content, &resume.template)?;
         let html_sha256 = sha256_hex(html.as_bytes());
         if let Some(earlier) = self.export_of(id, &html_sha256)? {
@@ -161,9 +166,14 @@ impl Store {
     }
 
     /// Exports the current saved resume (reusing its cached PDF) and extracts parser text.
-    pub fn resume_ats_text(&mut self, id: i64) -> Result<String> {
-        let file = self.export_resume_pdf(id)?;
-        crate::pdf::extract_text(Path::new(&file.path))
+    pub fn resume_ats_text(&mut self, id: i64) -> Result<AtsText> {
+        let resume = self.resume(id)?;
+        let file = self.export_saved_resume(&resume)?;
+        let path = Path::new(&file.path);
+        Ok(AtsText {
+            text: crate::pdf::extract_text(path)?,
+            reading_order_warning: crate::pdf::reading_order::warning(&resume, path),
+        })
     }
 
     pub fn list_templates(&self) -> Result<Vec<TemplateInfo>> {
@@ -351,7 +361,8 @@ mod tests {
         let file = store.export_resume_pdf(resume.id)?;
         let bytes = std::fs::read(&file.path).expect("read exported PDF");
         let text = store.resume_ats_text(resume.id)?;
-        assert!(text.contains(&resume.content.basics.email));
+        assert!(text.text.contains(&resume.content.basics.email));
+        assert!(text.reading_order_warning.is_none());
         let exports = store.resume(resume.id)?.exports;
         assert_eq!(exports.len(), 1);
         assert_eq!(exports[0].id, file.id);

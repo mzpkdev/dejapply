@@ -3,6 +3,8 @@
 //! The HTML goes in and the PDF comes back over a local websocket, so the browser never reads
 //! or writes our files. That keeps sandboxed browsers (e.g. Flatpak Chrome) working.
 
+pub(crate) mod reading_order;
+
 use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};

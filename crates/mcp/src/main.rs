@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use dejapply_core::{
-    AppInfo, Application, ApplicationSummary, BasicsPatch, DataDir, DuplicateMatch, DuplicateQuery,
-    JobBoard, NewApplication, NewResume, NewTimelineEvent, Origin, PositionPage, Profile,
-    ProfileItem, ProfileSection, RecordOutcome, Resume, ResumeFile, ResumeSummary, ResumeUpdate,
-    SalaryRange, SearchQuery, Store, Template, TemplateInfo, TimelineEvent, WorkMode,
+    AppInfo, Application, ApplicationSummary, AtsText, BasicsPatch, DataDir, DuplicateMatch,
+    DuplicateQuery, JobBoard, NewApplication, NewResume, NewTimelineEvent, Origin, PositionPage,
+    Profile, ProfileItem, ProfileSection, RecordOutcome, Resume, ResumeFile, ResumeSummary,
+    ResumeUpdate, SalaryRange, SearchQuery, Store, Template, TemplateInfo, TimelineEvent, WorkMode,
 };
 use futures_util::future::join_all;
 use positions::{SavedPositions, SearchPositions};
@@ -288,11 +288,6 @@ struct Exported {
     file: ResumeFile,
     /// Where the copy went, when copyTo was given.
     copied_to: Option<String>,
-}
-
-#[derive(Serialize, JsonSchema)]
-struct AtsText {
-    text: String,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -682,13 +677,13 @@ impl Tracker {
     #[tool(
         description = "Extract plain text from the saved resume's PDF in parser reading order, \
         to inspect headings, contacts and column interleaving. Reuses an unchanged export. \
-        Other ATS parsers may read the same PDF differently."
+        For Timeline, check readingOrderWarning for Poppler reading order issues or an unavailable check. Other parsers may differ."
     )]
     async fn resume_ats_text(
         &self,
         Parameters(IdParams { id }): Parameters<IdParams>,
     ) -> ToolResult<AtsText> {
-        self.with_store(|store| store.resume_ats_text(id).map(|text| AtsText { text }))
+        self.with_store(|store| store.resume_ats_text(id))
     }
 
     #[tool(description = "List resume templates, built-in and the user's own.")]

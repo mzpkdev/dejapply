@@ -121,6 +121,14 @@ Open **ATS view** in the builder to see text extracted from the saved CV’s PDF
 creates an export if needed. The parser reads PDF content in stream order. Other
 parsers can interleave columns or place contact details differently.
 
+For Timeline CVs with work experience, ATS view also checks the same PDF with Poppler’s
+`pdftotext` in its default reading order. It flags pages where unique employer names,
+summaries or bullets change order, or where custom sidebar entries interrupt a job.
+The optional `readingOrderWarning` field in `resume_ats_text` carries the same advice.
+If `pdftotext` is unavailable, you still get the built-in extraction and a notice.
+This check skips missing or repeated phrases and cannot predict every parser.
+Use Classic for a single-column work history when uploading to a recruitment system.
+
 Templates use [minijinja](https://docs.rs/minijinja) HTML and a stylesheet. Your own go in
 `templates/<name>/template.html` and `style.css` under the data folder, or are saved with the
 `save_template` MCP tool. A template gets the content as `resume` (see
@@ -184,7 +192,7 @@ Each client starts its own server. The desktop app can stay closed.
 | `save_profile_items`                                                                                    | Saves a batch in order and returns the section and ID for each item.                                                                             |
 | `list_resumes`, `get_resume`, `create_resume`, `update_resume`, `delete_resume`                         | Tailored resumes. `create_resume` without content copies the profile.                                                                            |
 | `export_resume_pdf`                                                                                     | Prints a resume to PDF, stores it, and optionally copies it to `copyTo`. `record_application` takes `resumeId` to export and record in one step. |
-| `resume_ats_text`                                                                                       | Takes `{ "id": 1 }` and returns `{ "text": "…" }` from the saved resume’s PDF.                                                                   |
+| `resume_ats_text`                                                                                       | Returns the saved PDF’s `text` and an optional `readingOrderWarning` for Timeline.                                                               |
 | `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
 
 ### Import profile entries in order

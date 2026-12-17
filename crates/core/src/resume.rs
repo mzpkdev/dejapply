@@ -242,6 +242,17 @@ pub struct ResumeSummary {
     pub updated_at: String,
 }
 
+/// PDF content in stream order, with a separate advisory for Timeline exports.
+#[derive(Debug, Clone, Serialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, optional_fields)]
+pub struct AtsText {
+    pub text: String,
+    /// Poppler found a possible ordering problem or could not run the check.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reading_order_warning: Option<String>,
+}
+
 /// A new resume. Without `content` it starts as a full copy of the profile.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema, TS)]
 #[serde(rename_all = "camelCase")]

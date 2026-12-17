@@ -1,8 +1,8 @@
 use dejapply_core::{
-    AppInfo, Application, ApplicationSummary, Basics, JobBoard, NewResume, NewTimelineEvent,
-    Origin, PositionQuery, PositionResults, Profile, ProfileItem, ProfileSection, Resume,
-    ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate, SearchQuery, Store, TemplateInfo,
-    TimelineEvent,
+    AppInfo, Application, ApplicationSummary, AtsText, Basics, JobBoard, NewResume,
+    NewTimelineEvent, Origin, PositionQuery, PositionResults, Profile, ProfileItem, ProfileSection,
+    Resume, ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate, SearchQuery, Store,
+    TemplateInfo, TimelineEvent,
 };
 use serde::{Serialize, Serializer};
 use tauri::{AppHandle, State};
@@ -209,7 +209,7 @@ pub async fn export_resume_pdf(state: State<'_, AppState>, id: i64) -> CommandRe
 
 /// Text extracted from the saved resume's PDF in parser reading order.
 #[tauri::command]
-pub async fn resume_ats_text(state: State<'_, AppState>, id: i64) -> CommandResult<String> {
+pub async fn resume_ats_text(state: State<'_, AppState>, id: i64) -> CommandResult<AtsText> {
     with_store(&state, |store| store.resume_ats_text(id))
 }
 
