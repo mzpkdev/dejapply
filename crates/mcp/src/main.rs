@@ -11,6 +11,7 @@ use dejapply_core::{
     ProfileItem, ProfileSection, RecordOutcome, Resume, ResumeFile, ResumeSummary, ResumeUpdate,
     SalaryRange, SearchQuery, Store, Template, TemplateInfo, TimelineEvent, WorkMode,
 };
+use futures_util::future::join_all;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
@@ -63,16 +64,16 @@ struct Tracker {
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ScrapeParams {
-    /// Omit to search No Fluff Jobs and Just Join IT concurrently.
+    /// Omit to search all supported boards concurrently.
     #[serde(default)]
     board: Option<JobBoard>,
-    /// Search terms sent to the public job boards. At most 120 characters.
+    /// Search terms (up to 120 characters). Bulldogjob uses a skill. Solid.jobs searches a limited public selection.
     #[serde(default)]
     keyword: String,
     #[serde(default)]
     remote: bool,
-    /// Starting page per selected source. Defaults to 1. No Fluff Jobs supports pages 1–5,
-    /// Just Join IT supports pages 1–200.
+    /// Starting page (default 1). Solid.jobs exposes one page, No Fluff Jobs up to five.
+    /// When searching all boards, sources past their page limit are skipped.
     #[serde(default = "first_page")]
     page: u32,
     /// Follow up to this many pages per board (1–10, default 3). Use 1 for a single page.
@@ -93,19 +94,21 @@ impl ScrapeParams {
         if !(1..=dejapply_scraping::MAX_PAGES).contains(&self.max_pages) {
             return Err("maxPages must be between 1 and 10.".into());
         }
-        if self.keyword.trim().chars().count() > 120
-            || !(1..=dejapply_scraping::last_page(JobBoard::JustJoinIt)).contains(&self.page)
-        {
-            return Err(
-                "Give a keyword of at most 120 characters and a page from 1 to 200.".into(),
-            );
-        }
-        if self.page > dejapply_scraping::last_page(JobBoard::NoFluffJobs)
-            && self.board != Some(JobBoard::JustJoinIt)
-        {
-            return Err(
-                "No Fluff Jobs exposes only pages 1–5. Select just_join_it for later pages.".into(),
-            );
+        let last = self
+            .board
+            .map(dejapply_scraping::last_page)
+            .unwrap_or_else(|| {
+                JobBoard::ALL
+                    .iter()
+                    .copied()
+                    .map(dejapply_scraping::last_page)
+                    .max()
+                    .unwrap_or(1)
+            });
+        if self.keyword.trim().chars().count() > 120 || !(1..=last).contains(&self.page) {
+            return Err(format!(
+                "Give a keyword of at most 120 characters and a page from 1 to {last}."
+            ));
         }
         Ok(())
     }
@@ -390,7 +393,7 @@ impl Tracker {
     }
 
     #[tool(
-        description = "Scrape public job listings on demand and save them in Positions. Follow up to maxPages per board (default 3). Omit board to query both concurrently. Use each source’s nextPage as page to continue that board. Returns import counts and up to 20 untrusted summaries per source. Repeated listings update in place. Does not record an application."
+        description = "Scrape public job listings on demand and save them in Positions. Follow up to maxPages per board (default 3). Omit board to query all eligible boards concurrently. Use each source’s nextPage as page to continue that board. Returns import counts and up to 20 untrusted summaries per source. Repeated listings update in place. Does not record an application."
     )]
     async fn scrape_positions(
         &self,
@@ -398,15 +401,17 @@ impl Tracker {
     ) -> ToolResult<ScrapedPositions> {
         params.validate()?;
         let keyword = params.keyword.trim().to_owned();
-        let sources = if let Some(board) = params.board {
-            vec![self.scrape_source(board, &params).await]
-        } else {
-            let (nfj, jj) = tokio::join!(
-                self.scrape_source(JobBoard::NoFluffJobs, &params),
-                self.scrape_source(JobBoard::JustJoinIt, &params),
-            );
-            vec![nfj, jj]
-        };
+        let sources = join_all(
+            JobBoard::ALL
+                .iter()
+                .copied()
+                .filter(|&board| {
+                    params.board.is_none_or(|selected| selected == board)
+                        && params.page <= dejapply_scraping::last_page(board)
+                })
+                .map(|board| self.scrape_source(board, &params)),
+        )
+        .await;
         Ok(Json(ScrapedPositions {
             keyword,
             remote: params.remote,
@@ -702,12 +707,21 @@ mod scraping_tests {
         assert!(!defaults.remote);
         assert_eq!(defaults.page, 1);
         assert_eq!(defaults.max_pages, 3);
+        for &board in JobBoard::ALL {
+            let targeted = params(
+                serde_json::json!({"board":board.as_str(),"page":dejapply_scraping::last_page(board)}),
+            );
+            assert_eq!(targeted.board, Some(board));
+            assert!(targeted.validate().is_ok());
+        }
         assert!(defaults.validate().is_ok());
         for value in [
             serde_json::json!({"page":0}),
             serde_json::json!({"maxPages":0}),
             serde_json::json!({"maxPages":11}),
-            serde_json::json!({"page":6}),
+            serde_json::json!({"board":"no_fluff_jobs","page":6}),
+            serde_json::json!({"board":"solid_jobs","page":2}),
+            serde_json::json!({"page":201}),
             serde_json::json!({"keyword":"x".repeat(121)}),
         ] {
             assert!(params(value).validate().is_err());

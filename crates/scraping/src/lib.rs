@@ -1,5 +1,10 @@
 //! Read only the public search pages, one request per board and page. No browser
 //! cookies, private API calls, JavaScript execution or per-listing requests.
+mod bulldog;
+mod pracuj;
+mod protocol;
+mod solid;
+
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -19,7 +24,10 @@ pub fn last_page(board: JobBoard) -> u32 {
     match board {
         // Public HTML clamps later requests to the first 100 results.
         JobBoard::NoFluffJobs => 5,
-        JobBoard::JustJoinIt => 200,
+        JobBoard::SolidJobs => 1,
+        JobBoard::JustJoinIt | JobBoard::Bulldogjob | JobBoard::TheProtocol | JobBoard::Pracuj => {
+            200
+        }
     }
 }
 
@@ -29,6 +37,10 @@ fn search_url(board: JobBoard, keyword: &str, remote: bool, page: u32) -> Result
         return Err("Invalid search or page number.".into());
     }
     let mut url = match board {
+        JobBoard::Bulldogjob => return bulldog::search_url(keyword, remote, page),
+        JobBoard::Pracuj => return pracuj::search_url(keyword, remote, page),
+        JobBoard::TheProtocol => return protocol::search_url(keyword, remote, page),
+        JobBoard::SolidJobs => return solid::search_url(keyword, remote, page),
         JobBoard::NoFluffJobs => {
             let mut url = Url::parse("https://nofluffjobs.com/pl").unwrap();
             let mut criteria = Vec::new();
@@ -84,7 +96,9 @@ pub async fn crawl(
         remote,
         |page| async move {
             let url = search_url(board, keyword, remote, page)?;
-            fetch(client, board, url, page).await
+            let mut result = fetch(client, board, url, page).await?;
+            result.has_more &= page < last_page(board);
+            Ok(result)
         },
         save,
     )
@@ -154,6 +168,10 @@ async fn fetch(
     match board {
         JobBoard::NoFluffJobs => no_fluff_jobs(html, page),
         JobBoard::JustJoinIt => just_join_it(html, &url, page),
+        JobBoard::Bulldogjob => bulldog::parse(html, &url, page),
+        JobBoard::Pracuj => pracuj::parse(html, &url, page),
+        JobBoard::TheProtocol => protocol::parse(html, &url, page),
+        JobBoard::SolidJobs => solid::parse(html, &url, page),
     }
     .map_err(str::to_owned)
 }
@@ -206,7 +224,7 @@ fn no_fluff_jobs(html: &str, page: u32) -> Result<PositionPage, &'static str> {
             let salary = &row["salary"];
             position(
                 JobBoard::NoFluffJobs,
-                row,
+                &row["title"],
                 &row["name"],
                 &row["url"],
                 &row["reference"],
@@ -278,7 +296,7 @@ fn just_join_it(html: &str, url: &Url, page: u32) -> Result<PositionPage, &'stat
         .filter_map(|row| {
             position(
                 JobBoard::JustJoinIt,
-                row,
+                &row["title"],
                 &row["companyName"],
                 &row["slug"],
                 &row["guid"],
@@ -309,6 +327,10 @@ fn just_join_it(html: &str, url: &Url, page: u32) -> Result<PositionPage, &'stat
     checked_page(listings, rows.len(), just_join_more(html, url, page))
 }
 
+fn next_data(doc: &Document) -> Result<Value, &'static str> {
+    serde_json::from_str(&doc.select("script#__NEXT_DATA__").text()).map_err(|_| INVALID)
+}
+
 fn checked_page(
     listings: Vec<Position>,
     row_count: usize,
@@ -325,14 +347,14 @@ fn checked_page(
 
 fn position(
     board: JobBoard,
-    row: &Value,
+    title: &Value,
     company: &Value,
     slug: &Value,
     id: &Value,
 ) -> Option<Position> {
     let slug = slug.as_str()?;
     board.posting_url(slug)?;
-    let title = row["title"].as_str()?.trim();
+    let title = title.as_str()?.trim();
     let company = company.as_str()?.trim();
     if title.is_empty() || company.is_empty() {
         return None;
@@ -422,7 +444,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "contacts both public job boards"]
     async fn live_positions() {
-        for board in [JobBoard::NoFluffJobs, JobBoard::JustJoinIt] {
+        for &board in JobBoard::ALL {
             let mut seen = HashSet::new();
             let mut pages = Vec::new();
             crawl(board, "java", true, 1, 2, |number, page| {
@@ -442,7 +464,16 @@ mod tests {
             })
             .await
             .unwrap();
-            assert_eq!(pages, [1, 2]);
+            assert_eq!(pages.first(), Some(&1));
+            if matches!(
+                board,
+                JobBoard::NoFluffJobs
+                    | JobBoard::JustJoinIt
+                    | JobBoard::Pracuj
+                    | JobBoard::TheProtocol
+            ) {
+                assert_eq!(pages, [1, 2]);
+            }
         }
     }
 

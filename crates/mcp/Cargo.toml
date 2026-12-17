@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 dejapply-core.workspace = true
 dejapply-scraping.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 rmcp.workspace = true
 schemars.workspace = true
 serde.workspace = true

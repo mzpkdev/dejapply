@@ -21,13 +21,21 @@ searches and **Refresh** fetch up to three pages per board starting at page one.
 **Load more from boards** continues from each board’s saved page in batches of
 up to three, even after restarting the app. Each page is saved as it arrives.
 
-No Fluff Jobs appends results with **Load more**. The scraper reads the new portion
-and stops at the last page of exact matches or page five, where the public HTML stops
-advancing. Just Join IT uses **Next** and numbered links, up to page 200. Each board
-stops independently on an empty or repeated page.
+Choose **All sources** to search the six boards concurrently, or select a board to
+search it alone. Expand the source count to see the last update and page for each board.
+Each source stops independently when it runs out of pages or repeats a page.
 
-While Positions is open, the Polish No Fluff Jobs board and Just Join IT each check their
-unfiltered first page in the background every three minutes. A failed request leaves
+| Board          | MCP `board`     | Search coverage                                                                                                                                  |
+| -------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No Fluff Jobs  | `no_fluff_jobs` | Reads new results from **Load more** up to five pages of exact matches.                                                                          |
+| Just Join IT   | `just_join_it`  | Follows **Next** and numbered links.                                                                                                             |
+| theprotocol.it | `the_protocol`  | IT jobs by keyword, with remote filters and numbered pages.                                                                                      |
+| Solid.jobs     | `solid_jobs`    | One public page of up to 30 offers. Common technologies have their own pages. Other terms filter the available IT or remote IT listings locally. |
+| Bulldogjob     | `bulldogjob`    | Treats the keyword as a technology tag. Salary summaries lack a pay period, so check the posting for pay.                                        |
+| Pracuj.pl      | `pracuj`        | IT development and administration categories. A posting advertised in multiple cities appears once with a representative link.                   |
+
+While Positions is open, all boards check their unfiltered first page in the
+background every three minutes. A failed request leaves
 saved jobs intact. This is a growing collection of pages you have fetched. A listing
 missing from a later page may still be open. Only a source-provided expiry date moves
 a job to **Expired**, and only once all its listings have expired. Check **Last seen**
@@ -39,7 +47,7 @@ advertised pay changed after import. **Dismiss** hides a position across refresh
 restarts. Use **Dismissed** to restore it.
 
 One listing from each board can share a row when the employer, title, seniority, work
-mode and cities match (cities are ignored for remote work). Both links remain available.
+mode and cities match (cities are ignored for remote work). All source links remain available.
 For less certain matches at the same employer, the newer row shows **Possible duplicate**
 with a link to the earlier posting. Matching considers title, seniority, work mode, skills
 and comparable salary ranges. **Remove** hides only the flagged row across scrapes.
@@ -49,8 +57,8 @@ Restore it under **Dismissed**.
 journal. **Similar application** is a weaker employer or agency and title match, so it
 still appears under **Not applied**. Browsing and importing jobs never record applications.
 
-The scrapers read embedded data from public search pages. If either site changes its
-markup, the other board can still show results. To check both live, run
+The scrapers read embedded data from public search pages. If one site changes its
+markup or declines a request, other boards can still show results. To check all six live, run
 `cargo test -p dejapply-scraping live_positions -- --ignored`.
 
 ## Architecture
@@ -154,7 +162,7 @@ version; Claude sessions pick up the new MCP server when they restart.
 
 | Tool                                                                                                    | What it does                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `scrape_positions`                                                                                      | Follows search results on one or both boards and saves the listings to Positions.                                                                |
+| `scrape_positions`                                                                                      | Follows search results on one or all boards and saves the listings to Positions.                                                                 |
 | `check_applied`                                                                                         | Finds earlier applications by posting URL, job board id, company (legal forms like "sp. z o.o." ignored) and similar titles.                     |
 | `record_application`                                                                                    | Saves the posting, salary ranges, cover letter, form answers and a copy of the resume. Refuses likely duplicates unless `allowDuplicate` is set. |
 | `add_timeline_event`                                                                                    | Adds a status change and/or note.                                                                                                                |
@@ -167,9 +175,12 @@ version; Claude sessions pick up the new MCP server when they restart.
 | `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
 
 Call `scrape_positions` with `{"keyword":"React","remote":true,"maxPages":5}` to search
-both boards concurrently, even while the app is closed. The default is three pages per
+all six boards concurrently, even while the app is closed. The default is three pages per
 board. Set `maxPages` from 1 to 10, including the starting `page` (default 1). Use
-`board` to select `no_fluff_jobs` or `just_join_it` alone.
+the `board` values in [Available positions](#available-positions) for a single source,
+for example `{"board":"pracuj","keyword":"Java","page":2}`. An all-board request skips
+sources beyond their page limit. Paginated sources are capped at 200 pages, or five
+for No Fluff Jobs.
 
 Each source reports `pagesScraped`, `nextPage`, counts, any error and up to 20 summaries.
 Pass its `nextPage` as `page` with the same board and search filters to continue or retry

@@ -9,6 +9,10 @@ import { toaster } from "../../ui-toolkit/index.ts";
 export const boardNames = {
   no_fluff_jobs: "No Fluff Jobs",
   just_join_it: "Just Join IT",
+  the_protocol: "theprotocol.it",
+  solid_jobs: "Solid.jobs",
+  bulldogjob: "Bulldogjob",
+  pracuj: "Pracuj.pl",
 } satisfies Record<JobBoard, string>;
 
 type Request = { keyword: string; remote: boolean; page: number; background: boolean };
@@ -79,9 +83,15 @@ export function usePositions(query: PositionQuery) {
     networkMode: "always",
     retry: false,
   });
-  const nfj = useBoard("no_fluff_jobs", query);
-  const jj = useBoard("just_join_it", query);
-  const boards = [nfj, jj]
+  // Keep the hooks mounted so changing a local filter never starts another sync.
+  const boards = [
+    useBoard("no_fluff_jobs", query),
+    useBoard("just_join_it", query),
+    useBoard("the_protocol", query),
+    useBoard("solid_jobs", query),
+    useBoard("bulldogjob", query),
+    useBoard("pracuj", query),
+  ]
     .filter((b) => !query.board || query.board === b.board)
     .map((b) => {
       const sync = results.data?.syncs.find((s) => s.board === b.board);

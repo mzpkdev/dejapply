@@ -68,7 +68,7 @@ function PositionRow({
         <div className="mt-0.5 text-zinc-600">
           {p.company}
           {isNew && !group.dismissed && !group.expired && (
-            <span className="ml-2 text-xs font-semibold text-sage">New</span>
+            <span className="ml-2 inline-block text-xs font-semibold text-sage">New</span>
           )}
           {applicationId !== null && (
             <Link
@@ -118,7 +118,13 @@ function PositionRow({
         </div>
       </td>
       <td className="py-3 pr-2 tabular-nums">
-        {paid.length === 0 && <span className="text-zinc-500">Undisclosed</span>}
+        {paid.length === 0 && (
+          <span className="text-zinc-500">
+            {group.listings.some((l) => l.board === "bulldogjob" || l.board === "pracuj")
+              ? "See posting"
+              : "Undisclosed"}
+          </span>
+        )}
         {(sharedPay ? paid.slice(0, 1) : paid).map((pay) => (
           <div key={pay.board} className="not-first:mt-1">
             <div className="font-medium text-sage">{pay.amount}</div>
@@ -191,6 +197,68 @@ function isBoard(value: string): value is JobBoard {
   return Object.hasOwn(boardNames, value);
 }
 
+const sourceOptions = [
+  { value: "all", label: "All sources" },
+  ...Object.entries(boardNames).map(([value, label]) => ({ value, label })),
+];
+
+type Boards = ReturnType<typeof usePositions>["boards"];
+
+function BoardStatus({ board: { board, sync, pending, error } }: { board: Boards[number] }) {
+  return (
+    <span>
+      {boardNames[board]} · {sync && `Page ${sync.page} · `}
+      {pending ? (
+        "Updating…"
+      ) : error ? (
+        "Update failed"
+      ) : sync ? (
+        <time dateTime={sync.lastSuccess} title={new Date(sync.lastSuccess).toLocaleString()}>
+          Updated{" "}
+          {new Date(sync.lastSuccess).toLocaleString("en-GB", {
+            day: "numeric",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </time>
+      ) : (
+        "Not searched yet"
+      )}
+    </span>
+  );
+}
+
+function SourceStatus({ boards }: { boards: Boards }) {
+  if (boards.length === 1) {
+    const source = boards[0]!;
+    return (
+      <div>
+        {source.board === "solid_jobs" && "Up to 30 public listings · "}
+        {source.board === "bulldogjob" && "Search by skill · "}
+        <BoardStatus board={source} />
+      </div>
+    );
+  }
+  const pending = boards.filter((b) => b.pending).length;
+  const updated = boards.filter((b) => b.sync && !b.error).length;
+  return (
+    <details className="group">
+      <summary className="cursor-pointer list-none text-right hover:text-accent">
+        {pending
+          ? `Updating ${pending} of ${boards.length} sources…`
+          : `${updated} of ${boards.length} sources searched`}
+        <Icon name="chevronDown" className="ml-1 group-open:rotate-180" />
+      </summary>
+      <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 min-[1100px]:grid-cols-3">
+        {boards.map((b) => (
+          <BoardStatus key={b.board} board={b} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
 const pageSize = 60;
 
 function Positions() {
@@ -204,6 +272,15 @@ function Positions() {
   const rows = results.data?.groups ?? [];
   const total = results.data?.total ?? 0;
   const busy = boards.some((b) => b.pending);
+  const sourceFilter = {
+    label: "Job board",
+    value: board ?? "all",
+    options: sourceOptions,
+    onChange: (value: string) => {
+      setLimit(pageSize);
+      setBoard(isBoard(value) ? value : null);
+    },
+  };
   const clear = () => {
     setDraft("");
     setBoard(null);
@@ -255,20 +332,10 @@ function Positions() {
         </form>
       </div>
       <div className="flex items-center justify-between gap-2 border-b border-zinc-200">
-        <div className="-mb-px">
-          <ChipGroup
-            label="Job board"
-            value={board ?? "all"}
-            onChange={(value) => {
-              setLimit(pageSize);
-              setBoard(isBoard(value) ? value : null);
-            }}
-            options={[
-              { value: "all", label: "All sources" },
-              ...Object.entries(boardNames).map(([value, label]) => ({ value, label })),
-            ]}
-          />
+        <div className="-mb-px max-[1099px]:hidden">
+          <ChipGroup {...sourceFilter} />
         </div>
+        <Select {...sourceFilter} hideLabel size="sm" className="w-40 min-[1100px]:hidden" />
         <div className="flex items-center gap-5 text-sm max-[980px]:text-xs">
           <label className="flex cursor-pointer items-center gap-2">
             <input
@@ -296,39 +363,13 @@ function Positions() {
           />
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-3 text-xs text-zinc-500">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 pt-3 text-xs text-zinc-500">
         <output>
           {results.isPending
             ? "Reading saved positions…"
             : `${total} position${total === 1 ? "" : "s"}`}
         </output>
-        <div className="flex flex-wrap gap-x-5">
-          {boards.map((b) => (
-            <span key={b.board}>
-              {boardNames[b.board]} · {b.sync && `Page ${b.sync.page} · `}
-              {b.pending ? (
-                "Updating…"
-              ) : b.error ? (
-                "Update failed"
-              ) : b.sync ? (
-                <time
-                  dateTime={b.sync.lastSuccess}
-                  title={new Date(b.sync.lastSuccess).toLocaleString()}
-                >
-                  Updated{" "}
-                  {new Date(b.sync.lastSuccess).toLocaleString("en-GB", {
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </time>
-              ) : (
-                "Not searched yet"
-              )}
-            </span>
-          ))}
-        </div>
+        <SourceStatus boards={boards} />
       </div>
       {boards.map(
         (b) =>

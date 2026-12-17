@@ -91,13 +91,21 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     );
     await click("Test Developer");
     expect(open).toHaveBeenCalledWith(role);
-    expect(host.textContent).toContain("Updating…");
-    expect(sync).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain("Updating 5 of 6 sources");
+    expect(sync.mock.calls.map(([board]) => board).toSorted()).toEqual([
+      "bulldogjob",
+      "just_join_it",
+      "no_fluff_jobs",
+      "pracuj",
+      "solid_jobs",
+      "the_protocol",
+    ]);
+    expect(sync).toHaveBeenCalledTimes(6);
     // A slow source does not hold the other board's scheduled update.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(180_000);
     });
-    expect(sync).toHaveBeenCalledTimes(3);
+    expect(sync).toHaveBeenCalledTimes(7);
     expect(sync.mock.lastCall).toEqual(["just_join_it", "", false, 1, true]);
     await act(async () => pending.resolve());
     sync.mockClear();
@@ -111,14 +119,22 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     expect(sync).toHaveBeenCalledTimes(1);
     await click("Search boards");
     expect(sync).toHaveBeenCalledWith(role.board, "", true, 1, false);
-    expect(sync).toHaveBeenCalledTimes(3);
+    expect(sync).toHaveBeenCalledTimes(7);
+    expect(sync).toHaveBeenCalledWith("pracuj", "", true, 1, false);
     expect(host.textContent).toContain("Possible duplicate");
     await click("Test Engineer");
     expect(open).toHaveBeenLastCalledWith(earlier);
+    const filter = host.querySelector<HTMLInputElement>('input[type=radio][value="solid_jobs"]')!;
+    await act(async () => filter.click());
+    expect(local.mock.lastCall?.[0].board).toBe("solid_jobs");
+    expect(host.textContent).toContain("Up to 30 public listings");
+    expect(sync).toHaveBeenCalledTimes(7);
+    await click("Search boards");
+    expect(sync.mock.lastCall).toEqual(["solid_jobs", "", true, 1, false]);
     await click("Remove");
     expect(dismiss).toHaveBeenCalledWith(8, true);
     expect(host.textContent).toContain("No matching saved positions");
-    expect(sync).toHaveBeenCalledTimes(3);
+    expect(sync).toHaveBeenCalledTimes(8);
   } finally {
     await act(async () => root.unmount());
     host.remove();

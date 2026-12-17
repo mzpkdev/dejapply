@@ -15,6 +15,10 @@ text_enum! {
     JobBoard {
         NoFluffJobs => "no_fluff_jobs",
         JustJoinIt => "just_join_it",
+        TheProtocol => "the_protocol",
+        SolidJobs => "solid_jobs",
+        Bulldogjob => "bulldogjob",
+        Pracuj => "pracuj",
     }
 }
 
@@ -23,24 +27,73 @@ impl JobBoard {
         match fold(source).replace(' ', "").as_str() {
             "nofluffjobs" | "nofluffjobscom" | "nfj" => Some(Self::NoFluffJobs),
             "justjoinit" | "jjit" => Some(Self::JustJoinIt),
+            "theprotocol" | "theprotocolit" => Some(Self::TheProtocol),
+            "solidjobs" => Some(Self::SolidJobs),
+            "bulldogjob" | "bulldogjobpl" => Some(Self::Bulldogjob),
+            "pracuj" | "pracujpl" => Some(Self::Pracuj),
             _ => None,
         }
     }
 
-    pub fn posting_url(self, slug: &str) -> Option<String> {
-        if slug.is_empty()
-            || !slug
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
-        {
-            return None;
-        }
-        let base = match self {
+    fn posting_base(self) -> &'static str {
+        match self {
             Self::NoFluffJobs => "https://nofluffjobs.com/pl/job/",
             Self::JustJoinIt => "https://justjoin.it/job-offer/",
-        };
-        Some(format!("{base}{slug}"))
+            Self::TheProtocol => "https://theprotocol.it/szczegoly/praca/",
+            Self::SolidJobs => "https://solid.jobs/offer/",
+            Self::Bulldogjob => "https://bulldogjob.pl/companies/jobs/",
+            Self::Pracuj => "https://www.pracuj.pl/praca/",
+        }
     }
+
+    // Only the four boards with an ID in their public path can match a
+    // previously saved application URL after the human-readable title changes.
+    fn path_id(self, slug: &str) -> Option<&str> {
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+        let (id, name) = match self {
+            Self::SolidJobs => slug.split_once('/')?,
+            Self::Bulldogjob => slug.split_once('-')?,
+            Self::Pracuj | Self::TheProtocol => {
+                let (name, id) = slug.split_once(",oferta,")?;
+                (id, name)
+            }
+            _ => return None,
+        };
+        let valid_id = if self == Self::TheProtocol {
+            id.len() == 36
+                && id.bytes().enumerate().all(|(i, c)| {
+                    if matches!(i, 8 | 13 | 18 | 23) {
+                        c == b'-'
+                    } else {
+                        c.is_ascii_hexdigit()
+                    }
+                })
+        } else {
+            digits(id)
+        };
+        // Pracuj encodes plus signs in titles such as C++.
+        let name_ok = valid_name(name)
+            || (self == Self::Pracuj && valid_name(&name.replace("%2b", "-").replace("%2B", "-")));
+        (valid_id && name_ok).then_some(id)
+    }
+
+    pub fn posting_url(self, slug: &str) -> Option<String> {
+        match self {
+            Self::NoFluffJobs | Self::JustJoinIt if !valid_name(slug) => return None,
+            Self::NoFluffJobs | Self::JustJoinIt => (),
+            _ => {
+                self.path_id(slug)?;
+            }
+        }
+        Some(format!("{}{slug}", self.posting_base()))
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -391,16 +444,16 @@ impl Store {
 
 fn posting_identity(url_key: &str) -> Option<(JobBoard, &str)> {
     // Journal URL keys already omit schemes, www., trailing slashes and tracking parameters.
-    for (prefix, board) in [
-        ("nofluffjobs.com/pl/job/", JobBoard::NoFluffJobs),
-        ("nofluffjobs.com/job/", JobBoard::NoFluffJobs),
-        ("justjoin.it/job-offer/", JobBoard::JustJoinIt),
-    ] {
-        if let Some(slug) = url_key.strip_prefix(prefix) {
-            return Some((board, slug));
-        }
+    if let Some(slug) = url_key.strip_prefix("nofluffjobs.com/job/") {
+        return Some((JobBoard::NoFluffJobs, slug));
     }
-    None
+    JobBoard::ALL.iter().find_map(|&board| {
+        let base = board
+            .posting_base()
+            .trim_start_matches("https://")
+            .trim_start_matches("www.");
+        url_key.strip_prefix(base).map(|slug| (board, slug))
+    })
 }
 
 impl Store {
@@ -438,11 +491,20 @@ impl Store {
             let id: i64 = row.get(0)?;
             if let Some(url) = row.get::<_, Option<String>>(1)?
                 && let Some((board, slug)) = posting_identity(&url)
-                && let Some(position) = by_url
-                    .query_row(params![board, slug], |r| r.get(0))
-                    .optional()?
             {
-                applied.insert(position, id);
+                let slug = slug.replace("%2C", ",").replace("%2c", ",");
+                let position = if let Some(id) = board.path_id(&slug) {
+                    by_id
+                        .query_row(params![board, id], |r| r.get(0))
+                        .optional()?
+                } else {
+                    by_url
+                        .query_row(params![board, slug], |r| r.get(0))
+                        .optional()?
+                };
+                if let Some(position) = position {
+                    applied.insert(position, id);
+                }
             }
             if let Some(board) = row
                 .get::<_, Option<String>>(2)?
@@ -538,6 +600,95 @@ mod tests {
             salary: None,
             expires_at: None,
         }
+    }
+
+    #[test]
+    fn public_links_round_trip_and_match_application_history_across_boards() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        assert!(
+            JobBoard::Pracuj
+                .posting_url("c%2b%2B-dev,oferta,123")
+                .is_some()
+        );
+        assert!(
+            JobBoard::Pracuj
+                .posting_url("bad%2fpath,oferta,123")
+                .is_none()
+        );
+        let uuid = "01000000-7263-6b8a-62c5-08df5c58fac4";
+        for (board, name, id, slug) in [
+            (
+                JobBoard::TheProtocol,
+                "theprotocol.it",
+                uuid,
+                format!("java-dev,oferta,{uuid}"),
+            ),
+            (
+                JobBoard::SolidJobs,
+                "SOLID.Jobs",
+                "123",
+                "123/java-dev".into(),
+            ),
+            (
+                JobBoard::Bulldogjob,
+                "Bulldogjob.pl",
+                "123",
+                "123-java-dev".into(),
+            ),
+            (
+                JobBoard::Pracuj,
+                "Pracuj.pl",
+                "123",
+                "java-dev,oferta,123".into(),
+            ),
+        ] {
+            let url = board.posting_url(&slug).unwrap();
+            assert_eq!(JobBoard::from_source(name), Some(board));
+            let key = crate::normalize::url_key(&url);
+            assert_eq!(posting_identity(&key), Some((board, slug.as_str())));
+            assert_eq!(board.path_id(&slug), Some(id));
+            for bad in [
+                "../other",
+                "//evil.test",
+                "123/../dev",
+                "123-dev?x",
+                "dev,oferta,1#x",
+                "123/dev/more",
+            ] {
+                assert!(board.posting_url(bad).is_none());
+            }
+            let item = Position {
+                slug,
+                ..listing(board, id)
+            };
+            for _ in 0..2 {
+                store.save_positions(board, "", false, 1, page(vec![item.clone()]))?;
+            }
+        }
+        let q = query(PositionView::Available);
+        let before = store.positions(&q)?;
+        assert_eq!(before.total, 1);
+        assert_eq!(before.groups[0].listings.len(), 4);
+        let application = store
+            .record_application(
+                NewApplication {
+                    company: Some("Acme".into()),
+                    title: "Java".into(),
+                    posting_url: Some(
+                        "https://www.pracuj.pl/praca/old-title%2Coferta%2C123?ref=mail".into(),
+                    ),
+                    ..Default::default()
+                },
+                false,
+                Origin::Mcp,
+            )?
+            .application
+            .unwrap();
+        assert_eq!(
+            store.positions(&q)?.groups[0].applied_id,
+            Some(application.id)
+        );
+        Ok(())
     }
 
     #[test]
