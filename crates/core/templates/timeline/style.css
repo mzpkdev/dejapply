@@ -124,11 +124,13 @@ a {
 }
 
 .content {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  column-gap: 32px;
   padding: 18px var(--inset) 0;
 }
 
-section + section,
-main + aside {
+section + section {
   margin-top: 18px;
 }
 
@@ -143,8 +145,7 @@ h2 {
   margin-bottom: 10px;
 }
 
-.job,
-.project {
+.job {
   break-inside: avoid;
   break-after: avoid;
   margin-bottom: 8px;
@@ -194,10 +195,6 @@ h2 {
   margin: -1px 0 0 -27px;
 }
 
-main > section > article + article {
-  margin-top: 8px;
-}
-
 ul {
   list-style: square;
   padding-left: 24px;
@@ -232,6 +229,41 @@ aside .subtitle,
 aside a {
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+.project {
+  font-size: 0.94rem;
+  break-inside: avoid;
+}
+
+.project + .project {
+  margin-top: 10px;
+}
+
+.project h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font: inherit;
+}
+
+.project code {
+  background: #f0f0f0;
+  color: #191919;
+  font:
+    8pt/1.2 "Liberation Mono",
+    Consolas,
+    monospace;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+.project .tech {
+  justify-content: flex-start;
+  margin: 2px 0 0;
 }
 
 .languages {
@@ -279,13 +311,4 @@ footer {
   text-align: center;
   white-space: pre-line;
   break-inside: avoid;
-}
-.content:has(main + aside > section) {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  column-gap: 32px;
-}
-
-main + aside {
-  margin-top: 0;
 }

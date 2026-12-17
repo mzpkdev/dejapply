@@ -362,7 +362,7 @@ mod tests {
         for title in ["Open Source", "Specializations"] {
             content.custom_sections.push(crate::ResumeCustomSection {
                 title: title.into(),
-                ..Default::default()
+                items: content.custom_sections[0].items.clone(),
             });
         }
         content.basics.footer_note = r#""</style><script>bad()</script>\"#.into();
@@ -378,6 +378,7 @@ mod tests {
             "Programming",
             "Languages",
             "Open Source",
+            "Projects",
             "Education",
             "Certificates",
             "Speaking",
@@ -388,8 +389,31 @@ mod tests {
             html.find(&heading).unwrap()
         });
         assert!(positions.is_sorted());
+        assert!(html.find("<aside>").unwrap() < positions[0]);
+        assert!(html.contains("<code>Déjà Apply</code>"));
+        assert!(html.contains("MCP server in Rust"));
+        assert!(html.contains("<span>Tauri</span>"));
         assert!(page_note(&"a".repeat(600)).is_none());
         assert!(page_note("1\n2\n3\n4\n5").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn timeline_omits_empty_sections() -> Result<()> {
+        let mut content = ResumeContent::default();
+        content.skills.push(crate::SkillGroup::default());
+        content.custom_sections.push(crate::ResumeCustomSection {
+            title: "Empty".into(),
+            ..Default::default()
+        });
+        let template = built_in("timeline").unwrap();
+        assert!(!render(&template, &content)?.contains("<h2>"));
+
+        content.projects = sample_content().projects;
+        let html = render(&template, &content)?;
+        assert!(!html.contains("<main>"));
+        assert!(html.contains("<h2>Projects</h2>"));
+        assert_eq!(html.matches("<h2>").count(), 1);
         Ok(())
     }
 

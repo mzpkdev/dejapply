@@ -11,7 +11,7 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
 </ul>
 {% endif %} {% if entry.technologies %}
 <p class="tech">{% for tech in entry.technologies %}<span>{{ tech }}</span> {% endfor %}</p>
-{% endif %} {%- endmacro -%} {%- macro custom(section) -%}
+{% endif %} {%- endmacro -%} {%- macro custom(section) -%} {% if section.items %}
 <section>
   <h2>{{ section.title }}</h2>
   <ul>
@@ -26,7 +26,7 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
     {% endfor %}
   </ul>
 </section>
-{%- endmacro -%}
+{% endif %} {%- endmacro -%}
 <!doctype html>
 <html lang="en">
   <head>
@@ -89,9 +89,8 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
     </header>
 
     <div class="content">
-      {% if resume.experience or resume.projects %}
+      {% if resume.experience %}
       <main>
-        {% if resume.experience %}
         <section>
           <h2>Work experience</h2>
           <div class="rail">
@@ -109,22 +108,6 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
             {% endfor %}
           </div>
         </section>
-        {% endif %} {% if resume.projects %}
-        <section>
-          <h2>Projects</h2>
-          {% for project in resume.projects %}
-          <article>
-            <div class="project">
-              <h3>{{ project.name }}</h3>
-              {% if project.role %}
-              <div class="role">{{ project.role }}</div>
-              {% endif %} {% if project.url %}{{ link(project.url) }}{% endif %}
-            </div>
-            {{ description(project) }}
-          </article>
-          {% endfor %}
-        </section>
-        {% endif %}
       </main>
       {% endif %}
 
@@ -135,7 +118,8 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
           <p>{{ basics.summary }}</p>
         </section>
         {% endif %} {% for section in resume.customSections if section.title | trim | lower ==
-        specialties %} {{ custom(section) }} {% endfor %} {% for group in resume.skills %}
+        specialties %} {{ custom(section) }} {% endfor %} {% for group in resume.skills if
+        group.skills %}
         <section>
           <h2>{{ group.category or "Skills" }}</h2>
           <ul class="skills">
@@ -159,7 +143,20 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
           </div>
         </section>
         {% endif %} {% for section in resume.customSections if section.title | trim | lower ==
-        open_source %} {{ custom(section) }} {% endfor %} {% if resume.education %}
+        open_source %} {{ custom(section) }} {% endfor %} {% if resume.projects %}
+        <section>
+          <h2>Projects</h2>
+          {% for project in resume.projects %}
+          <article class="project">
+            <h3>
+              <code>{{ project.name }}</code>
+              {% if project.role %}<span>{{ project.role }}</span>{% endif %}
+            </h3>
+            {{ description(project) }} {% if project.url %}{{ link(project.url) }}{% endif %}
+          </article>
+          {% endfor %}
+        </section>
+        {% endif %} {% if resume.education %}
         <section>
           <h2>Education</h2>
           <ul>

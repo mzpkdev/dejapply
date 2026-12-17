@@ -46,7 +46,8 @@ subtitles, dates and URLs print on the CV. Private entry details stay in the pro
 The optional footer note in Basics prints at the end of Classic. Timeline PDFs repeat
 short notes and page numbers in the bottom margin. Longer notes print once at the end.
 Timeline places custom sections named “Specializations” before skill groups and
-“Open Source” after languages. Other custom sections follow certifications.
+“Open Source” after languages. Projects follow in the sidebar, before education and
+certifications. Other custom sections come last.
 
 Choose `classic` for a simple layout or `timeline` for a work history with a compact sidebar.
 Timeline embeds
