@@ -186,26 +186,56 @@ pub struct BoardSync {
     pub has_more: bool,
 }
 
-#[derive(Debug, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Deserialize, JsonSchema, TS)]
+#[serde(default, rename_all = "camelCase")]
 #[ts(export)]
 pub struct PositionQuery {
+    #[schemars(
+        description = "Partial title, company, location, skill, level or saved board search term."
+    )]
     pub keyword: String,
     pub work_mode: Option<WorkMode>,
+    #[schemars(description = "Partial city name, with or without Polish accents.")]
     pub city: String,
+    #[schemars(description = "Partial employer name.")]
     pub company: String,
+    #[schemars(description = "Exact skill tag, case-insensitive, e.g. Java or C++.")]
     pub skill: String,
+    #[schemars(
+        description = "Exact level, e.g. trainee, junior, mid, senior, expert, lead, manager or c_level."
+    )]
     pub seniority: String,
     pub contract: Option<Contract>,
+    #[schemars(description = "Require disclosed pay in any currency.")]
     pub salary_only: bool,
+    #[schemars(
+        description = "Require the PLN range to reach this amount in payPeriod. Open-ended ranges use the starting amount."
+    )]
     pub minimum_pln: Option<u32>,
+    #[schemars(description = "Period for minimumPln. Defaults to month.")]
     pub pay_period: Option<PayPeriod>,
     pub board: Option<JobBoard>,
+    #[schemars(
+        description = "Defaults to available. New covers the last 24 hours. Not applied excludes confirmed applications."
+    )]
     pub view: PositionView,
+    #[serde(default = "default_position_limit")]
+    #[schemars(range(min = 1, max = 50))]
     pub limit: u32,
 }
 
-#[derive(Debug, Default, Deserialize, TS)]
+fn default_position_limit() -> u32 {
+    10
+}
+
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PositionCursor {
+    pub first_seen: String,
+    pub id: i64,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum PositionView {
@@ -467,6 +497,25 @@ fn posting_identity(url_key: &str) -> Option<(JobBoard, &str)> {
 impl Store {
     /// Compare compact metadata against the journal, decoding full listings only for visible rows.
     pub fn positions(&self, query: &PositionQuery) -> Result<PositionResults> {
+        self.positions_after(query, None)
+    }
+
+    /// Continue after the last group in first-seen order, even if newer jobs arrived.
+    pub fn positions_after(
+        &self,
+        query: &PositionQuery,
+        cursor: Option<&PositionCursor>,
+    ) -> Result<PositionResults> {
+        if let Some(cursor) = cursor
+            && (cursor.id <= 0
+                || cursor.first_seen.len() != 20
+                || !cursor.first_seen.ends_with('Z')
+                || cursor.first_seen.parse::<jiff::Timestamp>().is_err())
+        {
+            return Err(Error::invalid(
+                "Invalid cursor. Pass nextCursor from the previous search.",
+            ));
+        }
         let tx = self.conn.unchecked_transaction()?;
         let keyword = query.keyword.trim().to_lowercase();
         let mut sync_statement = tx.prepare(
@@ -565,12 +614,18 @@ impl Store {
             ":recent": matches!(query.view, PositionView::New),
             ":salary_changed": matches!(query.view, PositionView::SalaryChanged),
             ":excluded": excluded,
+            ":after_time": cursor.map(|c| &c.first_seen),
+            ":after_id": cursor.map(|c| c.id),
             ":rows": query.limit.max(1),
         })?;
         let mut total = 0;
         let mut groups = Vec::<PositionGroup>::new();
         while let Some(row) = rows.next()? {
-            let id: i64 = row.get(0)?;
+            total = row.get(6)?;
+            // The count survives an empty page, e.g. if the remaining jobs expired.
+            let Some(id) = row.get::<_, Option<i64>>(0)? else {
+                break;
+            };
             if groups.last().is_none_or(|g| g.id != id) {
                 groups.push(PositionGroup {
                     id,
@@ -586,7 +641,6 @@ impl Store {
                 });
             }
             let group = groups.last_mut().unwrap();
-            total = row.get(6)?;
             let role = (row.get::<_, String>(7)?, row.get::<_, String>(8)?);
             group.similar_id = group.similar_id.or_else(|| roles.get(&role).copied());
             let mut listing: Position = serde_json::from_str(&row.get::<_, String>(9)?)?;
@@ -785,6 +839,52 @@ mod tests {
             view,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn cursor_breaks_first_seen_ties_and_skips_newer_imports() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let board = JobBoard::NoFluffJobs;
+        let batch = |ids: &[&str]| page(ids.iter().map(|id| listing(board, id)).collect());
+        store.import_positions(board, "", false, 1, batch(&["one"]), "2026-01-01T00:00:00Z")?;
+        store.import_positions(
+            board,
+            "",
+            false,
+            1,
+            batch(&["two", "three"]),
+            "2026-01-02T00:00:00Z",
+        )?;
+        let q = PositionQuery {
+            limit: 1,
+            ..Default::default()
+        };
+        let first = store.positions(&q)?;
+        assert_eq!(first.total, 3);
+        let cursor = |g: &PositionGroup| PositionCursor {
+            id: g.id,
+            first_seen: g.first_seen.clone(),
+        };
+        let first = &first.groups[0];
+        store.import_positions(
+            board,
+            "",
+            false,
+            1,
+            batch(&["four"]),
+            "2026-01-03T00:00:00Z",
+        )?;
+        let second = store.positions_after(&q, Some(&cursor(first)))?;
+        assert_eq!(second.total, 4);
+        let second = &second.groups[0];
+        assert_eq!(second.first_seen, first.first_seen);
+        assert!(second.id > first.id);
+        let last = store.positions_after(&q, Some(&cursor(second)))?;
+        assert_eq!(last.groups[0].listings[0].external_id, "one");
+        let empty = store.positions_after(&q, Some(&cursor(&last.groups[0])))?;
+        assert!(empty.groups.is_empty());
+        assert_eq!(empty.total, 4);
+        Ok(())
     }
 
     #[test]

@@ -170,7 +170,8 @@ version; Claude sessions pick up the new MCP server when they restart.
 
 | Tool                                                                                                    | What it does                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `scrape_positions`                                                                                      | Follows search results on one or all boards and saves the listings to Positions.                                                                 |
+| `search_positions`                                                                                      | Reads saved positions with filters and cursor pagination, including posting links, salaries and application matches.                             |
+| `refresh_positions`                                                                                     | Follows search results on one or all boards and saves the listings to Positions.                                                                 |
 | `check_applied`                                                                                         | Finds earlier applications by posting URL, job board id, company (legal forms like "sp. z o.o." ignored) and similar titles.                     |
 | `record_application`                                                                                    | Saves the posting, salary ranges, cover letter, form answers and a copy of the resume. Refuses likely duplicates unless `allowDuplicate` is set. |
 | `add_timeline_event`                                                                                    | Adds a status change and/or note.                                                                                                                |
@@ -182,7 +183,38 @@ version; Claude sessions pick up the new MCP server when they restart.
 | `resume_ats_text`                                                                                       | Takes `{ "id": 1 }` and returns `{ "text": "…" }` from the saved resume’s PDF.                                                                   |
 | `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
 
-Call `scrape_positions` with `{"keyword":"React","remote":true,"maxPages":5}` to search
+### Search saved positions
+
+`search_positions` reads the same local collection as the desktop app. An empty
+request returns the 10 most recently discovered available positions. For example,
+to find remote senior React jobs that reach 18,000 PLN per month, send
+
+```json
+{
+  "workMode": "remote",
+  "skill": "React",
+  "seniority": "senior",
+  "minimumPln": 18000,
+  "payPeriod": "month",
+  "limit": 5
+}
+```
+
+Combine these with `keyword`, `board`, `city`, `company`, `contract`, `salaryOnly` and
+`view` (`available`, `new`, `not_applied`, `salary_changed`, `dismissed` or `expired`).
+The [desktop filters](#available-positions) apply to the same listing. Each position
+appears once, with its matching source first in `sources`. Check `appliedId` for a
+confirmed application, `similarId` for a possible one and `possibleDuplicateUrl`
+for an earlier posting.
+
+Set `limit` from 1 to 50. The result includes `positions`, the current matching
+`total` across all pages and `nextCursor`. For the next page, repeat the filters
+and pass the returned object as `cursor`. Stop when `nextCursor` is null. Start
+over without a cursor when changing filters or checking for newer jobs.
+
+### Refresh job boards
+
+Call `refresh_positions` with `{"keyword":"React","remote":true,"maxPages":5}` to search
 all six boards concurrently, even while the app is closed. The default is three pages per
 board. Set `maxPages` from 1 to 10, including the starting `page` (default 1). Use
 the `board` values in [Available positions](#available-positions) for a single source,

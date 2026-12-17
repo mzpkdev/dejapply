@@ -29,18 +29,23 @@ WITH matches AS (
                ))
                THEN l.id END) AS match_id
     FROM position_listings l GROUP BY position_id
-), selected AS (
-    SELECT p.id, m.match_id, m.created, m.seen, m.changed, p.dismissed, m.expired, count(*) OVER () AS total
+), eligible AS MATERIALIZED (
+    SELECT p.id, m.match_id, m.created, m.seen, m.changed, p.dismissed, m.expired
     FROM matches m JOIN positions p ON p.id = m.position_id
     WHERE m.match_id IS NOT NULL AND p.dismissed = :dismissed AND (:dismissed OR m.expired = :expired)
       AND (NOT :recent OR julianday(m.created) >= julianday(:now, '-1 day'))
       AND (NOT :salary_changed OR m.changed IS NOT NULL)
       AND p.id NOT IN (SELECT value FROM json_each(:excluded))
-    ORDER BY m.created DESC, p.id
+), selected AS (
+    SELECT * FROM eligible
+    WHERE :after_time IS NULL OR created < :after_time OR (created = :after_time AND id > :after_id)
+    ORDER BY created DESC, id
     LIMIT :rows
 )
-SELECT s.id, s.created, s.seen, s.changed, s.dismissed, s.expired, s.total,
+SELECT s.id, s.created, s.seen, s.changed, s.dismissed, s.expired, counts.total,
        l.company_key, l.title_key, l.payload
-FROM selected s JOIN position_listings l ON l.position_id = s.id
-WHERE :include_expired OR coalesce(julianday(l.expires_at) > julianday(:now), 1)
+FROM (SELECT count(*) AS total FROM eligible) counts
+LEFT JOIN selected s ON true
+LEFT JOIN position_listings l ON l.position_id = s.id
+    AND (:include_expired OR coalesce(julianday(l.expires_at) > julianday(:now), 1))
 ORDER BY s.created DESC, s.id, (l.id = s.match_id) DESC, l.id
