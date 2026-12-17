@@ -67,7 +67,7 @@ export function ItemSection<T extends { id: number }>({
         )}
         {items.map((item, index) =>
           editing === item.id ? (
-            <li key={item.id} className="py-3">
+            <li key={item.id} className="p-3">
               <ItemForm
                 initial={item}
                 toItem={toItem}
@@ -78,7 +78,7 @@ export function ItemSection<T extends { id: number }>({
           ) : (
             <li
               key={item.id}
-              className="flex items-start gap-3 py-3 focus-within:bg-zinc-100 hover:bg-zinc-100"
+              className="flex items-start gap-3 px-3 py-3 focus-within:bg-zinc-100 hover:bg-zinc-100"
             >
               <div className="min-w-0 flex-1 text-sm">
                 <View item={item} />
@@ -104,7 +104,7 @@ export function ItemSection<T extends { id: number }>({
           ),
         )}
         {editing === 0 && (
-          <li className="py-3">
+          <li className="p-3">
             <ItemForm
               initial={blank()}
               toItem={toItem}

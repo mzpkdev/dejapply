@@ -25,7 +25,7 @@ export function LinksEditor({
           <TextField
             label={`Link ${index + 1} label`}
             hideLabel
-            className="w-40"
+            className="w-1/4 max-w-40"
             placeholder="GitHub"
             value={link.label}
             onChange={(label) => update({ ...link, label })}

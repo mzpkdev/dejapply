@@ -98,9 +98,6 @@
         border-color 140ms,
         box-shadow 140ms;
     }
-    button:enabled:active {
-      transform: translateY(1px);
-    }
   }
 }
 
@@ -122,18 +119,28 @@
 }
 
 @utility field-line {
-  @apply border-b border-zinc-300 bg-transparent font-normal text-zinc-900 focus-within:border-accent focus-within:shadow-[0_1px_0_var(--color-accent)] hover:border-accent focus:outline-none data-invalid:border-rose-500;
+  @apply border-b border-zinc-300 bg-transparent px-2 font-normal text-zinc-900 focus-within:border-accent focus-within:shadow-[0_1px_0_var(--color-accent)] hover:border-accent focus:outline-none data-invalid:border-rose-500;
 }
 
 @utility tab-link {
-  @apply -mb-px flex items-center border-b-2 border-transparent text-sm whitespace-nowrap text-zinc-500 hover:border-current hover:text-accent;
+  @apply -mb-px flex items-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap text-zinc-500 hover:border-current hover:text-accent;
   &[aria-current="page"],
   &[data-state="checked"] {
-    @apply border-accent font-semibold text-accent;
+    @apply border-accent text-accent;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Only the page enters. Search and filter changes reuse the existing main. */
+  main {
+    animation: page-enter 160ms ease-out;
+  }
+  @keyframes page-enter {
+    from {
+      opacity: 0;
+    }
+  }
+
   [data-scope="dialog"][data-part="content"][data-state="open"] {
     animation: arrive 210ms ease-out;
   }

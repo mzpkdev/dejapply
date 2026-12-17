@@ -18,7 +18,7 @@ function ApplicationPage() {
   });
 
   return (
-    <main className="page-width flex flex-col gap-6 py-6">
+    <main key={id} className="page-width flex flex-col gap-6 py-6">
       <Link to="/" className="text-sm text-zinc-500 hover:text-zinc-900">
         ← All applications
       </Link>
@@ -26,7 +26,7 @@ function ApplicationPage() {
       {application.isError && <ErrorMessage size="sm">{String(application.error)}</ErrorMessage>}
       {application.data && (
         <DraftGuard>
-          <ApplicationDetails key={id} app={application.data} />
+          <ApplicationDetails app={application.data} />
         </DraftGuard>
       )}
     </main>

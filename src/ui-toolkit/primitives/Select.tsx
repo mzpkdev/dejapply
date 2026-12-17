@@ -60,7 +60,7 @@ export function Select({
         <ArkSelect.Trigger
           className={cn(
             "flex w-full items-center justify-between gap-2 field-line text-left data-disabled:opacity-40 data-[state=open]:border-accent",
-            size === "sm" ? "py-1 text-xs" : "py-1.5 text-sm",
+            size === "sm" ? "py-1.5 text-xs" : "py-2 text-sm",
           )}
         >
           <ArkSelect.ValueText placeholder={placeholder} className="truncate" />
@@ -76,7 +76,7 @@ export function Select({
               <ArkSelect.Item
                 key={item.value}
                 item={item}
-                className="flex cursor-pointer items-center justify-between gap-3 px-2 py-1 data-disabled:opacity-40 data-highlighted:bg-zinc-100 data-[state=checked]:font-medium"
+                className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 data-disabled:opacity-40 data-highlighted:bg-zinc-100 data-[state=checked]:font-medium"
               >
                 <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
                 <ArkSelect.ItemIndicator aria-hidden>✓</ArkSelect.ItemIndicator>

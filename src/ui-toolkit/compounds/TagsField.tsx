@@ -35,7 +35,7 @@ export function TagsField({
       <TagsInput.Label className="text-xs font-medium text-zinc-600">
         {label} {hint && <span className="font-normal text-zinc-400">{hint}</span>}
       </TagsInput.Label>
-      <TagsInput.Control className="flex w-full flex-wrap items-center gap-1 field-line py-1 text-sm">
+      <TagsInput.Control className="flex w-full flex-wrap items-center gap-1 field-line py-1.5 text-sm">
         <TagsInput.Context>
           {(api) =>
             api.value.map((tag, index) => (

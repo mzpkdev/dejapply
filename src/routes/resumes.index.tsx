@@ -74,7 +74,7 @@ function ResumesPage() {
             {visible?.map((resume) => (
               <li
                 key={resume.id}
-                className="relative flex items-center gap-5 py-4 focus-within:bg-zinc-100 hover:bg-zinc-100"
+                className="relative flex items-center gap-5 px-3 py-4 focus-within:bg-zinc-100 hover:bg-zinc-100"
               >
                 <Link
                   to="/resumes/$id"

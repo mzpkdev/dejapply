@@ -77,7 +77,7 @@ export function QuickFind({ compact = false }: { compact?: boolean } = {}) {
           aria-label="Quick find"
           className={cn(
             "flex shrink-0 items-center gap-2 px-0 text-sm",
-            compact ? "absolute right-0" : "ml-auto",
+            compact ? "absolute right-2" : "ml-auto",
           )}
         >
           {!compact && (

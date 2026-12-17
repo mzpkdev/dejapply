@@ -38,7 +38,7 @@ export function BasicsForm({ basics }: { basics: Basics }) {
       className="flex flex-col gap-4 max-lg:scroll-mt-24"
     >
       <h2 className="font-serif text-xl font-semibold tracking-tight">Basics</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Name" value={value.name} onChange={(name) => set({ name })} />
         <TextField
           label="Headline"

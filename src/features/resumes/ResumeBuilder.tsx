@@ -202,7 +202,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             aria-label="Resume"
             className="flex flex-col gap-3 border-t border-zinc-200 pt-4"
           >
-            <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
               <TextField label="Name" value={current.name} onChange={(name) => edit({ name })} />
               <TemplateSelect
                 value={current.template}
@@ -234,11 +234,11 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
 
         <div
           className={cn(
-            "min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--header-height)+6rem)] lg:flex lg:max-h-[calc(100vh-var(--header-height)-7rem)] lg:scroll-pane lg:pr-2",
+            "min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--header-height)+6rem)] lg:flex lg:max-h-[calc(100vh-var(--header-height)-7rem)] lg:scroll-pane lg:pr-4",
             preview ? "flex" : "hidden",
           )}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex min-h-8 items-center justify-between">
             <h2 className="font-serif text-lg font-semibold">Live preview</h2>
             <Button
               variant="link"

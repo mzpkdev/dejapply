@@ -64,7 +64,7 @@ export function TimelineForm({ applicationId }: { applicationId: number }) {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2 border-t border-zinc-200 pt-3">
-      <div className="flex gap-2">
+      <div className="flex gap-4">
         <Select
           label="New status"
           hideLabel

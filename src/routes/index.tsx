@@ -8,7 +8,7 @@ import {
   countByStatus,
   navigateResults,
   searchLimit,
-  statusOptions,
+  statusFilters,
 } from "../features/applications/index.ts";
 import { commands, keys } from "../lib/commands.ts";
 import { employer, formatDate, formatListDate, isStatus, workModeLabels } from "../lib/format.ts";
@@ -55,7 +55,7 @@ function ApplicationList() {
         <div className="relative flex w-[45%] max-w-[364px] items-center">
           <Icon
             name="search"
-            className="pointer-events-none absolute left-0 size-[18px] text-zinc-500"
+            className="pointer-events-none absolute left-2 size-[18px] text-zinc-500"
           />
           <Input
             onKeyDown={navigateResults}
@@ -63,10 +63,10 @@ function ApplicationList() {
             type="search"
             // oxlint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
-            placeholder="Search company, role or posting…"
+            placeholder="Company, role or posting…"
             value={q ?? ""}
             onChange={(event) => setSearch({ q: event.target.value || undefined })}
-            className="h-10 min-w-0 pr-10 pl-7 text-base max-[980px]:text-sm"
+            className="h-10 min-w-0 pr-12 pl-9 text-base max-[980px]:text-sm"
           />
           <QuickFind compact />
         </div>
@@ -75,7 +75,7 @@ function ApplicationList() {
         label="Filter by status"
         options={[
           { value: "all", label: "All", count: counts ? matches.data?.length : undefined },
-          ...statusOptions.map((option) => ({ ...option, count: counts?.get(option.value) })),
+          ...statusFilters.map((option) => ({ ...option, count: counts?.get(option.value) })),
         ]}
         value={status ?? "all"}
         onChange={(value) => setSearch({ status: isStatus(value) ? value : undefined })}
@@ -130,13 +130,13 @@ function ApplicationList() {
           <table className="w-full table-fixed text-left text-base max-[980px]:text-sm">
             <thead className="border-b border-zinc-200 text-xs text-zinc-500">
               <tr className="h-[47px] [@media(max-height:650px)]:h-[38px]">
-                <th className="w-[18%] font-medium max-[980px]:w-[16%]">Company</th>
+                <th className="w-[18%] pl-3 font-medium max-[980px]:w-[16%]">Company</th>
                 <th className="font-medium">Position</th>
                 <th className="w-[21%] font-medium">Location</th>
                 <th aria-sort="descending" className="w-[12%] font-medium">
                   Applied <span aria-hidden="true">↓</span>
                 </th>
-                <th className="w-[13%] font-medium max-[980px]:w-[16%]">Status</th>
+                <th className="w-[14%] font-medium max-[980px]:w-[17%]">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200/70">
@@ -146,7 +146,7 @@ function ApplicationList() {
                   key={app.id}
                   className="group relative h-[57px] [transform:translate(0)] focus-within:bg-zinc-100 hover:bg-zinc-100 [@media(max-height:650px)]:h-[47px]"
                 >
-                  <td className="py-2 pr-3">
+                  <td className="px-3 py-2">
                     <Link
                       onKeyDown={navigateResults}
                       data-result
@@ -169,7 +169,7 @@ function ApplicationList() {
                       {formatListDate(app.appliedOn, today)}
                     </time>
                   </td>
-                  <td className="py-2">
+                  <td className="py-2 pr-3">
                     <div className="flex items-center justify-between">
                       <StatusBadge status={app.status} className="max-[980px]:text-xs" />
                       <span
