@@ -741,8 +741,8 @@ name = "dejapply"
 version = "0.1.0"
 dependencies = [
  "dejapply-core",
+ "dejapply-scraping",
  "log",
- "reqwest",
  "serde",
  "serde_json",
  "tauri",
@@ -780,8 +780,21 @@ name = "dejapply-mcp"
 version = "0.1.0"
 dependencies = [
  "dejapply-core",
+ "dejapply-scraping",
  "rmcp",
  "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "dejapply-scraping"
+version = "0.1.0"
+dependencies = [
+ "dejapply-core",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",

@@ -32,20 +32,26 @@ uses the first time the app saw a position. **Salary changed** includes listings
 advertised pay changed after import. **Dismiss** hides a position across refreshes and
 restarts. Use **Dismissed** to restore it.
 
-**Possible duplicate** keeps both links together when one listing per source matches on
-employer, title, seniority, work mode and cities (ignored for remote work). Ambiguous
-matches stay separate. **Already applied** means a posting URL or board ID matched your
+One listing from each board can share a row when the employer, title, seniority, work
+mode and cities match (cities are ignored for remote work). Both links remain available.
+For less certain matches at the same employer, the newer row shows **Possible duplicate**
+with a link to the earlier posting. Matching considers title, seniority, work mode, skills
+and comparable salary ranges. **Remove** hides only the flagged row across scrapes.
+Restore it under **Dismissed**.
+
+**Already applied** means a posting URL or board ID matched your
 journal. **Similar application** is a weaker employer or agency and title match, so it
 still appears under **Not applied**. Browsing and importing jobs never record applications.
 
 The scrapers read embedded data from public search pages. If either site changes its
 markup, the other board can still show results. To check both live, run
-`cargo test -p dejapply live_positions -- --ignored`.
+`cargo test -p dejapply-scraping live_positions -- --ignored`.
 
 ## Architecture
 
 ```
 crates/core/     Rust: SQLite storage, migrations, domain logic. Shared by both binaries.
+crates/scraping/ Rust: public job board scrapers shared by the desktop and MCP server.
 crates/mcp/      Rust: MCP server over stdio (`dejapply-mcp`), started by the MCP client.
 src-tauri/       Rust: Tauri 2 desktop app, exposes commands to the UI.
 src/             React UI: TanStack Router (file-based, src/routes) + TanStack Query, Tailwind.
@@ -142,6 +148,7 @@ version; Claude sessions pick up the new MCP server when they restart.
 
 | Tool                                                                                                    | What it does                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scrape_positions`                                                                                      | Scrapes a page from one or both boards on demand and saves the listings to Positions.                                                            |
 | `check_applied`                                                                                         | Finds earlier applications by posting URL, job board id, company (legal forms like "sp. z o.o." ignored) and similar titles.                     |
 | `record_application`                                                                                    | Saves the posting, salary ranges, cover letter, form answers and a copy of the resume. Refuses likely duplicates unless `allowDuplicate` is set. |
 | `add_timeline_event`                                                                                    | Adds a status change and/or note.                                                                                                                |
@@ -152,6 +159,13 @@ version; Claude sessions pick up the new MCP server when they restart.
 | `export_resume_pdf`                                                                                     | Prints a resume to PDF, stores it, and optionally copies it to `copyTo`. `record_application` takes `resumeId` to export and record in one step. |
 | `resume_ats_text`                                                                                       | Takes `{ "id": 1 }` and returns `{ "text": "…" }` from the saved resume’s PDF.                                                                   |
 | `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
+
+Call `scrape_positions` with `{"keyword":"React","remote":true}` to search both boards
+concurrently, even while the app is closed. With `{}` it imports the unfiltered first
+page from each. Set `board` to `no_fluff_jobs` or `just_join_it` to query one source.
+Use `page` for later results (1–5 for both or No Fluff Jobs, 1–200 for Just Join IT alone).
+Each source reports counts, whether more pages are available, any error and up to 20
+summaries. The imported count includes updates to existing listings.
 
 The server's instructions tell the assistant to check before applying, record after, and
 tailor resumes only from facts in the profile.

@@ -255,7 +255,7 @@ pub async fn sync_positions(
         return Ok(());
     }
     // Never hold the journal lock while waiting for a website.
-    let results = crate::positions::search(board, &keyword, remote, page).await?;
+    let results = dejapply_scraping::search(board, &keyword, remote, page).await?;
     with_store(&state, |store| {
         store.save_positions(board, &keyword, remote, page, results)
     })

@@ -37,6 +37,7 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     await pending.promise;
   });
   const now = new Date().toISOString();
+  const earlier = { ...role, title: "Test Engineer", slug: "older", externalId: "122" };
   let dismissed = false;
   const local = vi.spyOn(commands, "listPositions").mockImplementation(async () => ({
     total: dismissed ? 0 : 1,
@@ -47,6 +48,7 @@ test("saved positions stay usable during a slow or failed sync, and local filter
             id: 8,
             listings: [role],
             appliedId: 7,
+            duplicateOf: earlier,
             similarId: null,
             firstSeen: now,
             lastSeen: now,
@@ -109,7 +111,10 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     await click("Search boards");
     expect(sync).toHaveBeenCalledWith(role.board, "", true, 1, false);
     expect(sync).toHaveBeenCalledTimes(3);
-    await click("Dismiss");
+    expect(host.textContent).toContain("Possible duplicate");
+    await click("Test Engineer");
+    expect(open).toHaveBeenLastCalledWith(earlier);
+    await click("Remove");
     expect(dismiss).toHaveBeenCalledWith(8, true);
     expect(host.textContent).toContain("No matching saved positions");
     expect(sync).toHaveBeenCalledTimes(3);

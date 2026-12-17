@@ -49,6 +49,8 @@ function PositionRow({
     paid.length === group.listings.length &&
     paid.every((pay) => pay.amount === paid[0]?.amount && pay.contract === paid[0]?.contract);
   const applicationId = group.appliedId ?? group.similarId;
+  const earlier = group.duplicateOf;
+  const action = group.dismissed ? "Restore" : earlier ? "Remove" : "Dismiss";
 
   const city = p.cities[0];
   const mode = p.workMode && workModeLabels[p.workMode];
@@ -83,6 +85,22 @@ function PositionRow({
             </Link>
           )}
         </div>
+        {earlier && (
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="font-semibold text-amber-700">Possible duplicate</span>
+            <Button
+              variant="link"
+              size="xs"
+              className="text-left"
+              aria-label={`Open earlier posting for ${earlier.title} on ${boardNames[earlier.board]}`}
+              title={`${earlier.title} · ${boardNames[earlier.board]}`}
+              onClick={() => openPosting(earlier)}
+            >
+              {earlier.title === p.title ? "Earlier post" : earlier.title}{" "}
+              <Icon name="arrowUpRight" />
+            </Button>
+          </div>
+        )}
       </td>
       <td className="py-3 pr-3">
         {mode || city || "—"}
@@ -132,9 +150,6 @@ function PositionRow({
             {boardNames[item.board]} <Icon name="arrowUpRight" />
           </Button>
         ))}
-        {group.listings.length > 1 && (
-          <span className="text-xs text-zinc-500">Possible duplicate</span>
-        )}
       </td>
       <td className="py-3 text-right">
         <time
@@ -149,9 +164,10 @@ function PositionRow({
           variant="ghost"
           className="ml-auto block"
           onClick={onDismiss}
-          aria-label={`${group.dismissed ? "Restore" : "Dismiss"} ${p.title} at ${p.company}`}
+          aria-label={`${action} ${p.title} at ${p.company}`}
+          title={earlier ? "Hide this row. Restore it from Dismissed." : undefined}
         >
-          {group.dismissed ? "Restore" : "Dismiss"}
+          {action}
         </Button>
       </td>
     </tr>

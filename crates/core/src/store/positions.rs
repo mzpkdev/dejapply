@@ -1,4 +1,6 @@
 //! Incremental job board imports. Only local journal records count as applications.
+mod similarity;
+
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, named_params, params};
@@ -77,6 +79,7 @@ pub struct PositionGroup {
     pub listings: Vec<Position>,
     pub applied_id: Option<i64>,
     pub similar_id: Option<i64>,
+    pub duplicate_of: Option<Position>,
 }
 
 // Preserve seniority and punctuation (C, C# and C++ are different jobs). Never
@@ -464,11 +467,12 @@ impl Store {
         } else {
             "[]".into()
         };
+        let now = time::now();
         let mut stmt = tx.prepare(include_str!("positions.sql"))?;
         let dismissed = matches!(query.view, PositionView::Dismissed);
         let expired = matches!(query.view, PositionView::Expired);
         let mut rows = stmt.query(named_params! {
-            ":now": time::now(),
+            ":now": now,
             ":board": query.board,
             ":remote": query.remote,
             ":keyword": keyword,
@@ -495,6 +499,7 @@ impl Store {
                     listings: vec![],
                     applied_id: applied.get(&id).copied(),
                     similar_id: None,
+                    duplicate_of: None,
                 });
             }
             let group = groups.last_mut().unwrap();
@@ -505,6 +510,7 @@ impl Store {
                 .listings
                 .push(serde_json::from_str(&row.get::<_, String>(9)?)?);
         }
+        similarity::suggest(&tx, &mut groups, &now)?;
         Ok(PositionResults {
             groups,
             total,
@@ -728,6 +734,137 @@ mod tests {
         assert_eq!(store.positions(&query(PositionView::Expired))?.total, 1);
         store.save_positions(board, "", false, 1, page(vec![a]))?;
         assert_eq!(store.positions(&q)?.total, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn fuzzy_duplicates_point_to_an_earlier_active_row_across_searches() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let original = Position {
+            title: "Senior React Developer".into(),
+            skills: vec!["React".into(), "TypeScript".into()],
+            ..listing(JobBoard::NoFluffJobs, "a")
+        };
+        let other = Position {
+            title: "Senior Frontend Engineer (React)".into(),
+            company: "Acme Sp. z o.o.".into(),
+            ..listing(JobBoard::JustJoinIt, "b")
+        };
+        store.save_positions(original.board, "", false, 1, page(vec![original.clone()]))?;
+        store.save_positions(other.board, "frontend", false, 1, page(vec![other.clone()]))?;
+        let q = PositionQuery {
+            keyword: "frontend".into(),
+            board: Some(other.board),
+            ..query(PositionView::Available)
+        };
+        let found = store.positions(&q)?;
+        assert_eq!(found.total, 1);
+        let flagged = &found.groups[0];
+        assert_eq!(flagged.duplicate_of.as_ref().unwrap().slug, original.slug);
+        store.dismiss_position(flagged.id, true)?;
+        store.save_positions(other.board, "", false, 1, page(vec![other]))?;
+        let available = store.positions(&query(PositionView::Available))?;
+        assert_eq!(available.total, 1);
+        assert!(available.groups[0].duplicate_of.is_none());
+        assert_eq!(available.groups[0].listings[0].slug, original.slug);
+        store.dismiss_position(flagged.id, false)?;
+        store.dismiss_position(available.groups[0].id, true)?;
+        assert!(store.positions(&q)?.groups[0].duplicate_of.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn shared_technology_does_not_override_different_roles() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let board = JobBoard::JustJoinIt;
+        let jobs = [
+            ("a", "Generative AI Systems Architect"),
+            ("b", "Senior Platform Engineer - Generative AI"),
+        ]
+        .map(|(id, title)| Position {
+            title: title.into(),
+            skills: vec!["Generative AI".into(), "AWS".into()],
+            ..listing(board, id)
+        });
+        store.save_positions(board, "", false, 1, page(jobs.into()))?;
+        let results = store.positions(&query(PositionView::Available))?;
+        assert_eq!(results.total, 2);
+        assert!(results.groups.iter().all(|g| g.duplicate_of.is_none()));
+        Ok(())
+    }
+
+    #[test]
+    fn same_board_reposts_use_skills_and_comparable_pay_for_generic_titles() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let board = JobBoard::NoFluffJobs;
+        let salary = SalaryRange {
+            contract: crate::Contract::B2b,
+            min: Some(90),
+            max: Some(120),
+            currency: "PLN".into(),
+            period: crate::PayPeriod::Hour,
+        };
+        let a = Position {
+            title: "Senior Developer".into(),
+            skills: vec!["React".into()],
+            salary: Some(salary.clone()),
+            ..listing(board, "1")
+        };
+        let b = Position {
+            title: "Senior Developer".into(),
+            skills: vec!["react".into()],
+            salary: Some(SalaryRange {
+                min: Some(100),
+                max: Some(130),
+                ..salary.clone()
+            }),
+            ..listing(board, "2")
+        };
+        let q = query(PositionView::Available);
+        store.save_positions(board, "", false, 1, page(vec![a, b.clone()]))?;
+        let results = store.positions(&q)?;
+        assert_eq!(results.total, 2);
+        assert!(results.groups[0].duplicate_of.is_none());
+        assert!(results.groups[1].duplicate_of.is_some());
+        for distinct in [
+            Position {
+                salary: Some(SalaryRange {
+                    min: Some(190),
+                    max: Some(220),
+                    ..salary
+                }),
+                ..b.clone()
+            },
+            Position {
+                company: "Another company".into(),
+                ..b.clone()
+            },
+            Position {
+                skills: vec!["SQL".into()],
+                ..b.clone()
+            },
+            Position {
+                seniority: vec!["Junior".into()],
+                ..b.clone()
+            },
+            Position {
+                work_mode: Some(WorkMode::Remote),
+                ..b.clone()
+            },
+            Position {
+                title: "Data Analyst".into(),
+                ..b
+            },
+        ] {
+            store.save_positions(board, "", false, 1, page(vec![distinct]))?;
+            assert!(
+                store
+                    .positions(&q)?
+                    .groups
+                    .iter()
+                    .all(|g| g.duplicate_of.is_none())
+            );
+        }
         Ok(())
     }
 }

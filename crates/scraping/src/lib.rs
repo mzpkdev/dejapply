@@ -311,7 +311,7 @@ mod tests {
     #[test]
     #[ignore = "contacts both public job boards"]
     fn live_positions() {
-        tauri::async_runtime::block_on(async {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
             for board in [JobBoard::NoFluffJobs, JobBoard::JustJoinIt] {
                 for (keyword, remote, page) in [("", false, 1), ("java", true, 2)] {
                     let result = search(board, keyword, remote, page).await.unwrap();

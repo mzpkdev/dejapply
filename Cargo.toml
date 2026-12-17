@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/mcp", "src-tauri"]
+members = ["crates/core", "crates/mcp", "crates/scraping", "src-tauri"]
 # `cargo build`/`cargo test` skip the Tauri app; build it with `pnpm tauri build`.
 default-members = ["crates/core", "crates/mcp"]
 
@@ -14,6 +14,7 @@ publish = false
 [workspace.dependencies]
 base64 = "0.22"
 dejapply-core = { path = "crates/core" }
+dejapply-scraping = { path = "crates/scraping" }
 directories = "6"
 jiff = "1.1"
 minijinja = { version = "3.1", features = ["serde"] }
