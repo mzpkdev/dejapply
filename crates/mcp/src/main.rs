@@ -42,7 +42,7 @@ each bullet; use them to choose and reword what fits a posting, not to print ver
 - To tailor: create_resume (it starts as a full copy of the profile), then update_resume with \
 the trimmed, reordered and reworded content, then export_resume_pdf. Pass `resumeId` to \
 record_application instead of `resumePath` to record exactly that version as sent.
-- Built-in templates are classic, timeline (with a sidebar), and timeline-single (one column).
+- Built-in templates are classic and timeline (with a sidebar).
 - After tailoring, use resume_ats_text with the resume id to inspect PDF extraction order, \
 headings and contact details. This exports the saved content and reuses an unchanged PDF.
 - Custom profile sections use save_profile_item with section: customSection and fields \

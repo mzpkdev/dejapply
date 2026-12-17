@@ -1,5 +1,0 @@
-/* Give the full-width language list the same rhythm as the sidebar. */
-.languages {
-  justify-content: flex-start;
-  column-gap: 3rem;
-}

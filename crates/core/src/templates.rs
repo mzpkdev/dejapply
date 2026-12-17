@@ -9,7 +9,6 @@ use crate::{DataDir, Error, Result, ResumeContent, Template, TemplateInfo};
 
 pub const DEFAULT_TEMPLATE: &str = "classic";
 
-const TIMELINE: &str = include_str!("../templates/timeline/template.html");
 const BUILT_IN: &[(&str, &str, &str)] = &[
     (
         DEFAULT_TEMPLATE,
@@ -18,19 +17,8 @@ const BUILT_IN: &[(&str, &str, &str)] = &[
     ),
     (
         "timeline",
-        TIMELINE,
-        concat!(
-            include_str!("../templates/timeline/style.css"),
-            include_str!("../templates/timeline/sidebar.css")
-        ),
-    ),
-    (
-        "timeline-single",
-        TIMELINE,
-        concat!(
-            include_str!("../templates/timeline/style.css"),
-            include_str!("../templates/timeline/single.css")
-        ),
+        include_str!("../templates/timeline/template.html"),
+        include_str!("../templates/timeline/style.css"),
     ),
 ];
 
@@ -379,29 +367,27 @@ mod tests {
         }
         content.basics.footer_note = r#""</style><script>bad()</script>\"#.into();
         content.skills[0].skills.push("Go".into());
-        for name in ["timeline", "timeline-single"] {
-            let html = render(&built_in(name).unwrap(), &content)?;
-            assert!(!html.contains("<script>"));
-            assert!(html.contains(r#"content: "\22 \3c "#));
-            assert!(html.contains("<li>Rust</li>"));
-            assert!(html.contains("<li>Go</li>"));
-            let headings = [
-                "About me",
-                "Specializations",
-                "Programming",
-                "Languages",
-                "Open Source",
-                "Education",
-                "Certificates",
-                "Speaking",
-            ];
-            let positions = headings.map(|title| {
-                let heading = format!("<h2>{title}</h2>");
-                assert_eq!(html.matches(&heading).count(), 1, "{name}: {title}");
-                html.find(&heading).unwrap()
-            });
-            assert!(positions.is_sorted(), "{name}");
-        }
+        let html = render(&built_in("timeline").unwrap(), &content)?;
+        assert!(!html.contains("<script>"));
+        assert!(html.contains(r#"content: "\22 \3c "#));
+        assert!(html.contains("<li>Rust</li>"));
+        assert!(html.contains("<li>Go</li>"));
+        let headings = [
+            "About me",
+            "Specializations",
+            "Programming",
+            "Languages",
+            "Open Source",
+            "Education",
+            "Certificates",
+            "Speaking",
+        ];
+        let positions = headings.map(|title| {
+            let heading = format!("<h2>{title}</h2>");
+            assert_eq!(html.matches(&heading).count(), 1, "{title}");
+            html.find(&heading).unwrap()
+        });
+        assert!(positions.is_sorted());
         assert!(page_note(&"a".repeat(600)).is_none());
         assert!(page_note("1\n2\n3\n4\n5").is_none());
         Ok(())
@@ -416,7 +402,7 @@ mod tests {
         mine.built_in = false;
         save(&data, &mine)?;
         let names: Vec<_> = list(&data)?.into_iter().map(|t| t.name).collect();
-        assert_eq!(names, ["classic", "timeline", "timeline-single", "mine"]);
+        assert_eq!(names, ["classic", "timeline", "mine"]);
         assert_eq!(get(&data, "mine")?.css, mine.css);
 
         let broken = Template {

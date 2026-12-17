@@ -280,3 +280,12 @@ footer {
   white-space: pre-line;
   break-inside: avoid;
 }
+.content:has(main + aside > section) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  column-gap: 32px;
+}
+
+main + aside {
+  margin-top: 0;
+}

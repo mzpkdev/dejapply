@@ -48,8 +48,8 @@ short notes and page numbers in the bottom margin. Longer notes print once at th
 Timeline places custom sections named “Specializations” before skill groups and
 “Open Source” after languages. Other custom sections follow certifications.
 
-Choose `classic` for a simple layout, `timeline` for a work history with a compact sidebar,
-or `timeline-single` for a single reading column. Both timeline layouts embed
+Choose `classic` for a simple layout or `timeline` for a work history with a compact sidebar.
+Timeline embeds
 [Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand) for headings and
 [Tenali Ramakrishna](https://www.npmjs.com/package/@fontsource/tenali-ramakrishna) for body text.
 The template helpers `{{ quicksand() }}` and `{{ tenali() }}` work offline and include the

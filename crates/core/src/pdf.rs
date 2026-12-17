@@ -323,26 +323,20 @@ mod tests {
         content.basics.footer_note = "Consent granted".into();
         content.experience[0].bullets = (1..=90).map(|i| format!("Achievement {i}")).collect();
         let data = crate::DataDir::at("/nonexistent");
-        for name in ["timeline", "timeline-single"] {
-            let template = crate::templates::get(&data, name).unwrap();
-            let html = crate::templates::render(&template, &content).unwrap();
-            let pdf = html_to_pdf(&html).unwrap();
-            let document = lopdf::Document::load_mem(&pdf).unwrap();
-            let pages = document.get_pages();
-            assert!(pages.len() >= 2);
-            for &page in pages.keys() {
-                let text = document.extract_text(&[page]).unwrap();
-                let compact = text.split_whitespace().collect::<String>();
-                assert_eq!(
-                    compact.matches("Consentgranted").count(),
-                    1,
-                    "{name} page {page}"
-                );
-                assert!(
-                    compact.contains(&format!("{page}of{}", pages.len())),
-                    "{name} page {page}"
-                );
-            }
+        let template = crate::templates::get(&data, "timeline").unwrap();
+        let html = crate::templates::render(&template, &content).unwrap();
+        let pdf = html_to_pdf(&html).unwrap();
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let pages = document.get_pages();
+        assert!(pages.len() >= 2);
+        for &page in pages.keys() {
+            let text = document.extract_text(&[page]).unwrap();
+            let compact = text.split_whitespace().collect::<String>();
+            assert_eq!(compact.matches("Consentgranted").count(), 1, "page {page}");
+            assert!(
+                compact.contains(&format!("{page}of{}", pages.len())),
+                "page {page}"
+            );
         }
     }
 
@@ -375,7 +369,7 @@ mod tests {
                     < text.find(&job.bullets[0]).expect("bullet"),
                 "{name}: company must precede its bullets"
             );
-            if name.starts_with("timeline") {
+            if name == "timeline" {
                 let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
                 assert!(
                     words.contains("English C1"),

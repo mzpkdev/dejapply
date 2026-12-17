@@ -7,6 +7,7 @@ use crate::{Error, Result};
 pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_applications.sql"),
     include_str!("../migrations/0002_profile_and_resumes.sql"),
+    include_str!("../migrations/0003_retire_timeline_single.sql"),
 ];
 
 pub(crate) fn migrate(conn: &mut Connection, migrations: &[&str]) -> Result<u32> {
@@ -48,6 +49,34 @@ mod tests {
         )?;
         let err = migrate(&mut conn, &["CREATE TABLE a (id INTEGER);"]).expect_err("newer");
         assert!(err.to_string().contains("schema version 2"), "{err}");
+        Ok(())
+    }
+
+    #[test]
+    fn retired_template_moves_to_timeline_on_upgrade() -> Result<()> {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let data = crate::DataDir::at(dir.path());
+        let mut conn = Connection::open(data.database())?;
+        migrate(&mut conn, &MIGRATIONS[..2])?;
+        let content = serde_json::to_string(&crate::templates::sample_content())?;
+        for template in ["timeline-single", "classic", "timeline", "custom"] {
+            conn.execute(
+                "INSERT INTO resumes (name, template, content, created_at, updated_at)
+                 VALUES ('CV', ?1, ?2, 'created', 'updated')",
+                [template, &content],
+            )?;
+        }
+        drop(conn);
+
+        let store = crate::Store::open(data)?;
+        let cv = store.resume(1)?;
+        assert_eq!(cv.template, "timeline");
+        assert_eq!(serde_json::to_string(&cv.content)?, content);
+        assert_eq!(cv.updated_at, "updated");
+        store.render_resume(&cv.content, &cv.template)?;
+        assert_eq!(store.resume(2)?.template, "classic");
+        assert_eq!(store.resume(3)?.template, "timeline");
+        assert_eq!(store.resume(4)?.template, "custom");
         Ok(())
     }
 
