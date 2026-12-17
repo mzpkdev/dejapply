@@ -34,14 +34,8 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
     <title>{{ basics.name }}</title>
     <style>
       {{ quicksand() }}
-      {{ tenali() }}
       {{ css }}
       {% if note %}
-      @page {
-        @bottom-center {
-          content: "{{ note }}";
-        }
-      }
       @media print {
         footer { display: none; }
       }
@@ -181,7 +175,7 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
             <li>
               {% if cert.issued %}
               <div class="date">{{ cert.issued | month }}</div>
-              {% endif %} {{ cert.name }} {% if cert.issuer %}
+              {% endif %} {{ cert.name }} {% if cert.issuer | show_issuer(cert.name) %}
               <div>{{ cert.issuer }}</div>
               {% endif %} {% if cert.url %}{{ link(cert.url) }}{% endif %}
             </li>
@@ -195,5 +189,27 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
     {% if basics.footerNote %}
     <footer>{{ basics.footerNote }}</footer>
     {% endif %}
+    <template id="pdf-footer">
+      <div
+        style="
+          width: 100%;
+          color: #4b4b4b;
+          font:
+            6.5pt/1.12 Arial,
+            sans-serif;
+        "
+      >
+        {% if note %}
+        <div
+          style="margin: 0 16mm; text-align: center; white-space: pre-line; overflow-wrap: anywhere"
+        >
+          {{- basics.footerNote -}}
+        </div>
+        {% endif %}
+        <div style="position: absolute; bottom: 3mm; right: 4mm">
+          <span class="pageNumber"></span> of <span class="totalPages"></span>
+        </div>
+      </div>
+    </template>
   </body>
 </html>

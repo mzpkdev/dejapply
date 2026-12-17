@@ -109,9 +109,10 @@ Timeline places custom sections named “Specializations” before skill groups 
 certifications. Other custom sections come last.
 
 Choose `classic` for a simple layout or `timeline` for a work history with a compact sidebar.
-Timeline embeds
-[Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand) for headings and
-[Tenali Ramakrishna](https://www.npmjs.com/package/@fontsource/tenali-ramakrishna) for body text.
+Both templates omit a repeated issuer when a certificate title starts with the complete issuer
+name, as in “GitHub Advanced Security”. The saved issuer stays intact.
+Timeline embeds [Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand)
+for headings and body text so Polish characters and curly quotes use the same font as the surrounding text.
 The template helpers `{{ quicksand() }}` and `{{ tenali() }}` work offline and include the
 [Quicksand](crates/core/templates/timeline/OFL.txt) and
 [Tenali](crates/core/templates/timeline/Tenali-OFL.txt) licenses.
@@ -158,13 +159,15 @@ pnpm format         # oxfmt + cargo fmt
 
 ```sh
 pnpm app:install
+codex mcp add dejapply -- "$HOME/.cargo/bin/dejapply-mcp"               # once for Codex
 claude mcp add --scope user dejapply -- "$HOME/.cargo/bin/dejapply-mcp"   # once
 ```
 
 `app:install` puts the app in `~/.local/bin` with an app menu entry and the MCP server in
 `~/.cargo/bin`. Rerun it after changes: it updates both together, so they always agree on the
 database schema, and it never touches your data. Close and reopen the app to get the new
-version; Claude sessions pick up the new MCP server when they restart.
+version. Restart existing Codex or Claude sessions to pick up the new MCP server.
+Each client starts its own server. The desktop app can stay closed.
 
 ## MCP tools
 
@@ -178,10 +181,31 @@ version; Claude sessions pick up the new MCP server when they restart.
 | `search_applications`                                                                                   | Full-text search over company, agency, title, location and posting text, with a status filter.                                                   |
 | `get_application`                                                                                       | Everything recorded about one application.                                                                                                       |
 | `get_profile`, `update_profile_basics`, `save_profile_item`, `delete_profile_item`, `move_profile_item` | Read and edit the profile. Basics take partial updates; items are added with id 0 and replaced whole.                                            |
+| `save_profile_items`                                                                                    | Saves a batch in order and returns the section and ID for each item.                                                                             |
 | `list_resumes`, `get_resume`, `create_resume`, `update_resume`, `delete_resume`                         | Tailored resumes. `create_resume` without content copies the profile.                                                                            |
 | `export_resume_pdf`                                                                                     | Prints a resume to PDF, stores it, and optionally copies it to `copyTo`. `record_application` takes `resumeId` to export and record in one step. |
 | `resume_ats_text`                                                                                       | Takes `{ "id": 1 }` and returns `{ "text": "…" }` from the saved resume’s PDF.                                                                   |
 | `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
+
+### Import profile entries in order
+
+Call `save_profile_items` with a nonempty array of entries using the same fields as
+`save_profile_item`. For example, to import skills in the order they should appear on a new CV, send
+
+```json
+{
+  "items": [
+    { "section": "skill", "name": "Rust", "category": "Languages" },
+    { "section": "skill", "name": "Go", "category": "Languages" }
+  ]
+}
+```
+
+The response lists `{section, id}` pairs under `items` in request order. Existing IDs replace
+whole entries in place first. With an omitted or zero ID, the tool reuses an exact match
+after cleanup, including private fields, or appends the entry in order within its section.
+An unchanged retry keeps the same IDs. Use those IDs for edits. Invalid entries or repeated
+targets roll back the whole batch. Saved CVs stay unchanged.
 
 ### Search saved positions
 

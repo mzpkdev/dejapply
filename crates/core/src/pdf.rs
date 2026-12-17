@@ -243,16 +243,24 @@ fn print(executable: &Path, html: &str) -> Result<Vec<u8>, String> {
         json!({ "frameId": frame_id, "html": html }),
         session,
     )?;
-    cdp.call(
+    // Chromium prints CSS margin boxes before the page body in PDF stream order.
+    // Its native print footer follows the body, so parsers see the name first.
+    let ready = cdp.call(
         "Runtime.evaluate",
-        json!({ "expression": "document.fonts.ready.then(() => true)", "awaitPromise": true }),
+        json!({
+            "expression": "document.fonts.ready.then(() => document.querySelector('template#pdf-footer')?.innerHTML)",
+            "awaitPromise": true,
+            "returnByValue": true
+        }),
         session,
     )?;
-    let printed = cdp.call(
-        "Page.printToPDF",
-        json!({ "printBackground": true, "preferCSSPageSize": true }),
-        session,
-    )?;
+    let mut options = json!({ "printBackground": true, "preferCSSPageSize": true });
+    if let Some(footer) = ready["result"]["value"].as_str() {
+        options["displayHeaderFooter"] = json!(true);
+        options["headerTemplate"] = json!("<span></span>");
+        options["footerTemplate"] = json!(footer);
+    }
+    let printed = cdp.call("Page.printToPDF", options, session)?;
     let data = printed["data"].as_str().ok_or("no PDF data")?;
     let _ = cdp.call("Browser.close", json!({}), None);
     base64::engine::general_purpose::STANDARD
@@ -337,6 +345,7 @@ mod tests {
                 compact.contains(&format!("{page}of{}", pages.len())),
                 "page {page}"
             );
+            assert!(compact.find("Achievement").unwrap() < compact.find("Consentgranted").unwrap());
         }
     }
 
@@ -345,7 +354,11 @@ mod tests {
     #[test]
     #[ignore = "starts a real browser"]
     fn prints_built_in_templates() {
-        let content = crate::templates::sample_content();
+        let mut content = crate::templates::sample_content();
+        content.basics.summary = "I’ve built reliable systems.".into();
+        content.experience[0]
+            .bullets
+            .push("Led the Łódź team.".into());
         let data = crate::DataDir::at("/nonexistent");
         for info in crate::templates::list(&data).expect("templates") {
             let name = info.name;
@@ -364,6 +377,14 @@ mod tests {
                     .expect("write text");
             }
             let job = &content.experience[0];
+            assert!(
+                text.trim_start().to_lowercase().starts_with("alex example"),
+                "{name}: {text}"
+            );
+            assert!(
+                text.contains("I’ve") && text.contains("Łódź"),
+                "{name}: {text}"
+            );
             assert!(
                 text.find(&job.company).expect("company")
                     < text.find(&job.bullets[0]).expect("bullet"),

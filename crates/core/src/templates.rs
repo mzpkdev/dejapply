@@ -170,6 +170,7 @@ pub(crate) fn render(template: &Template, content: &ResumeContent) -> Result<Str
     env.add_function("quicksand", quicksand);
     env.add_function("tenali", tenali);
     env.add_filter("month", month);
+    env.add_filter("show_issuer", show_issuer);
     env.add_filter("page_note", page_note);
     env.add_filter("daterange", daterange);
     env.add_template_owned("resume.html", template.html.clone())
@@ -182,6 +183,22 @@ pub(crate) fn render(template: &Template, content: &ResumeContent) -> Result<Str
             })
         })
         .map_err(|err| Error::Template(format!("{err:#}")))
+}
+
+/// Omit only a complete issuer prefix. "Git" is distinct from "GitHub", and a
+/// mention later in a title need not identify the issuing organization.
+fn show_issuer(issuer: &str, name: &str) -> bool {
+    let issuer = issuer.trim().to_lowercase();
+    !issuer.is_empty()
+        && !name
+            .trim()
+            .to_lowercase()
+            .strip_prefix(&issuer)
+            .is_some_and(|rest| {
+                rest.is_empty()
+                    || rest.starts_with(char::is_whitespace)
+                    || rest.starts_with([':', '–', '—'])
+            })
 }
 
 /// Fit a short note into the timeline's 16 mm page margin. Leave longer notes in
@@ -357,6 +374,27 @@ mod tests {
     }
 
     #[test]
+    fn certification_issuer_is_only_hidden_for_whole_prefixes() -> Result<()> {
+        let mut content = sample_content();
+        content.certifications[0].name = "GitHub Advanced Security".into();
+        content.certifications[0].issuer = "GitHub".into();
+        for (name, ..) in BUILT_IN {
+            let html = render(&built_in(name).unwrap(), &content)?;
+            assert_eq!(html.matches("GitHub").count(), 1, "{name}");
+            let mut distinct = content.clone();
+            distinct.certifications[0].issuer = "Example Academy".into();
+            let html = render(&built_in(name).unwrap(), &distinct)?;
+            assert!(html.contains("Example Academy"), "{name}");
+        }
+        assert_eq!(content.certifications[0].issuer, "GitHub");
+        assert!(show_issuer("Git", "GitHub Actions"));
+        assert!(show_issuer("Example", "Working with Example"));
+        assert!(!show_issuer("github", " GitHub: Actions"));
+        assert!(!show_issuer(" ", "GitHub"));
+        Ok(())
+    }
+
+    #[test]
     fn timeline_sidebar_order_and_footer() -> Result<()> {
         let mut content = sample_content();
         for title in ["Open Source", "Specializations"] {
@@ -369,7 +407,8 @@ mod tests {
         content.skills[0].skills.push("Go".into());
         let html = render(&built_in("timeline").unwrap(), &content)?;
         assert!(!html.contains("<script>"));
-        assert!(html.contains(r#"content: "\22 \3c "#));
+        assert!(html.contains("<template id=\"pdf-footer\">"));
+        assert!(html.contains("&lt;script&gt;bad()"));
         assert!(html.contains("<li>Rust</li>"));
         assert!(html.contains("<li>Go</li>"));
         let headings = [

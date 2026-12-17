@@ -1,28 +1,6 @@
 @page {
   size: A4;
   margin: 6mm 0 16mm;
-  @bottom-center {
-    font:
-      7pt/1.15 Tenali,
-      Arial,
-      sans-serif;
-    color: #4b4b4b;
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-    padding-bottom: 1mm;
-    width: 188mm;
-  }
-  @bottom-right {
-    content: counter(page) " of " counter(pages);
-    white-space: nowrap;
-    padding: 0 4mm 1mm 0;
-    vertical-align: bottom;
-    font:
-      7pt Tenali,
-      Arial,
-      sans-serif;
-    color: #4b4b4b;
-  }
 }
 
 @page :first {
@@ -34,10 +12,7 @@
   --display: Quicksand, "Segoe UI", sans-serif;
   --inset: 5mm;
   color: #191919;
-  font:
-    12pt/1.15 Tenali,
-    Arial,
-    sans-serif;
+  font: 12pt/1.15 var(--display);
   overflow-wrap: anywhere;
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
@@ -124,6 +99,8 @@ a {
 }
 
 .content {
+  font-size: 9.5pt;
+  line-height: 1.4;
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   column-gap: 32px;
@@ -152,7 +129,7 @@ h2 {
 }
 
 .date {
-  font-size: 0.75rem;
+  font-size: 0.64rem;
 }
 
 .role {
@@ -172,12 +149,12 @@ h2 {
 
 /* Use slightly smaller body text below the two most recent roles. */
 .rail article:nth-child(n + 3) {
-  font-size: 0.95rem;
+  font-size: 0.75rem;
   padding-bottom: 4px;
 }
 
 .rail article:nth-child(n + 3) .date {
-  font-size: 0.7rem;
+  font-size: 0.62rem;
 }
 
 .rail article:nth-child(n + 3) .job {
@@ -217,7 +194,7 @@ p {
   margin: 5px 16px 0;
   gap: 0 8px;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.7rem;
   break-before: avoid;
 }
 
@@ -227,12 +204,12 @@ p {
 
 aside .subtitle,
 aside a {
-  font-size: 0.875rem;
+  font-size: 0.72rem;
   color: var(--muted);
 }
 
 .project {
-  font-size: 0.94rem;
+  font-size: 0.76rem;
   break-inside: avoid;
 }
 

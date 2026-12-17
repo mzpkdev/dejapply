@@ -50,6 +50,7 @@ record_application instead of `resumePath` to record exactly that version as sen
 - Built-in templates are classic and timeline (with a sidebar).
 - After tailoring, use resume_ats_text with the resume id to inspect PDF extraction order, \
 headings and contact details. This exports the saved content and reuses an unchanged PDF.
+- Use save_profile_items for ordered imports. Send new entries together and keep the returned ids for edits.
 - Custom profile sections use save_profile_item with section: customSection and fields \
 id, title, items. Each item has title, subtitle, optional date and url, and private details. \
 Their details stay private when copied into resume content. Basics.footerNote is printable.
@@ -215,6 +216,26 @@ struct ItemParams {
 struct Item {
     /// The saved entry, with its id.
     item: ProfileItem,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ItemsParams {
+    /// One or more ordered entries tagged with section. Use id 0 to append or reuse an exact
+    /// normalized match. Explicit ids replace existing entries, keeping their position.
+    #[schemars(length(min = 1))]
+    items: Vec<ProfileItem>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SavedItemId {
+    section: ProfileSection,
+    id: i64,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SavedItemIds {
+    /// Saved targets in the same order as the request.
+    items: Vec<SavedItemId>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -534,6 +555,32 @@ impl Tracker {
         Parameters(ItemParams { item }): Parameters<ItemParams>,
     ) -> ToolResult<Item> {
         self.with_store(|store| store.save_profile_item(item).map(|item| Item { item }))
+    }
+
+    #[tool(
+        description = "Save an ordered batch of profile entries in one transaction. New entries \
+        append in input order within each section. Explicit ids replace existing entries in place. \
+        Entries with id 0 reuse an exact normalized content match, so retrying the same batch \
+        without intervening edits keeps its ids. A changed entry must use its returned id to update. \
+        Each target may appear only once. Any invalid or conflicting entry rolls back the entire \
+        batch. Returns only section and id for each input entry, in input order.",
+        annotations(idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn save_profile_items(
+        &self,
+        Parameters(ItemsParams { items }): Parameters<ItemsParams>,
+    ) -> ToolResult<SavedItemIds> {
+        self.with_store(|store| {
+            store.save_profile_items(items).map(|items| SavedItemIds {
+                items: items
+                    .into_iter()
+                    .map(|item| SavedItemId {
+                        section: item.section(),
+                        id: item.id(),
+                    })
+                    .collect(),
+            })
+        })
     }
 
     #[tool(description = "Delete one profile entry. Confirm with the user first.")]

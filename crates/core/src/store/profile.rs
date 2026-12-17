@@ -42,32 +42,46 @@ impl Store {
     /// Adds the item when its id is 0, else replaces the item with that id. Returns it with
     /// its id.
     pub fn save_profile_item(&mut self, item: ProfileItem) -> Result<ProfileItem> {
-        self.edit_profile(|p| {
-            Ok(match item {
-                ProfileItem::Experience(e) => {
-                    ProfileItem::Experience(upsert(&mut p.experience, clean_experience(e)?)?)
-                }
-                ProfileItem::Skill(s) => {
-                    ProfileItem::Skill(upsert(&mut p.skills, clean_skill(s)?)?)
-                }
-                ProfileItem::Education(e) => {
-                    ProfileItem::Education(upsert(&mut p.education, clean_education(e)?)?)
-                }
-                ProfileItem::Certification(c) => ProfileItem::Certification(upsert(
-                    &mut p.certifications,
-                    clean_certification(c)?,
-                )?),
-                ProfileItem::Language(l) => {
-                    ProfileItem::Language(upsert(&mut p.languages, clean_language(l)?)?)
-                }
-                ProfileItem::CustomSection(section) => ProfileItem::CustomSection(upsert(
-                    &mut p.custom_sections,
-                    clean_custom_section(section)?,
-                )?),
-                ProfileItem::Project(pr) => {
-                    ProfileItem::Project(upsert(&mut p.projects, clean_project(pr)?)?)
-                }
+        self.edit_profile(|p| save_item(p, clean_item(item)?, false))
+    }
+
+    /// Saves an ordered batch atomically. New entries append in input order within each
+    /// section. Exact normalized entries with id 0 reuse their existing ids on retry.
+    /// Existing entries keep their position. One batch may address each target only once.
+    pub fn save_profile_items(&mut self, items: Vec<ProfileItem>) -> Result<Vec<ProfileItem>> {
+        if items.is_empty() {
+            return Err(Error::invalid("items must contain at least one entry"));
+        }
+        let mut items = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                clean_item(item).map_err(|error| Error::invalid(format!("items[{index}]: {error}")))
             })
+            .collect::<Result<Vec<_>>>()?;
+        self.edit_profile(|p| {
+            // Resolve replacements first so a new entry cannot supply an explicit id,
+            // and matching sees the same contents on the first attempt and on retry.
+            let mut targets = Vec::new();
+            for replacing in [true, false] {
+                for (index, item) in items.iter_mut().enumerate() {
+                    if (item.id() != 0) != replacing {
+                        continue;
+                    }
+                    *item = save_item(p, item.clone(), true)
+                        .map_err(|error| Error::invalid(format!("items[{index}]: {error}")))?;
+                    let target = (item.section(), item.id());
+                    if targets.contains(&target) {
+                        return Err(Error::invalid(format!(
+                            "items[{index}] repeats {} {} in the same batch",
+                            target.0.as_str(),
+                            target.1
+                        )));
+                    }
+                    targets.push(target);
+                }
+            }
+            Ok(items)
         })
     }
 
@@ -121,6 +135,55 @@ macro_rules! on_section {
     };
 }
 use on_section;
+
+fn clean_item(item: ProfileItem) -> Result<ProfileItem> {
+    Ok(match item {
+        ProfileItem::Experience(item) => ProfileItem::Experience(clean_experience(item)?),
+        ProfileItem::Skill(item) => ProfileItem::Skill(clean_skill(item)?),
+        ProfileItem::Education(item) => ProfileItem::Education(clean_education(item)?),
+        ProfileItem::Certification(item) => ProfileItem::Certification(clean_certification(item)?),
+        ProfileItem::Language(item) => ProfileItem::Language(clean_language(item)?),
+        ProfileItem::Project(item) => ProfileItem::Project(clean_project(item)?),
+        ProfileItem::CustomSection(item) => ProfileItem::CustomSection(clean_custom_section(item)?),
+    })
+}
+
+fn save_item(profile: &mut Profile, item: ProfileItem, reuse: bool) -> Result<ProfileItem> {
+    Ok(match item {
+        ProfileItem::Experience(item) => {
+            ProfileItem::Experience(save(&mut profile.experience, item, reuse)?)
+        }
+        ProfileItem::Skill(item) => ProfileItem::Skill(save(&mut profile.skills, item, reuse)?),
+        ProfileItem::Education(item) => {
+            ProfileItem::Education(save(&mut profile.education, item, reuse)?)
+        }
+        ProfileItem::Certification(item) => {
+            ProfileItem::Certification(save(&mut profile.certifications, item, reuse)?)
+        }
+        ProfileItem::Language(item) => {
+            ProfileItem::Language(save(&mut profile.languages, item, reuse)?)
+        }
+        ProfileItem::Project(item) => {
+            ProfileItem::Project(save(&mut profile.projects, item, reuse)?)
+        }
+        ProfileItem::CustomSection(item) => {
+            ProfileItem::CustomSection(save(&mut profile.custom_sections, item, reuse)?)
+        }
+    })
+}
+
+fn save<T: Item + PartialEq>(list: &mut Vec<T>, mut item: T, reuse: bool) -> Result<T> {
+    if reuse && item.id() == 0 {
+        for existing in list.iter() {
+            item.set_id(existing.id());
+            if item == *existing {
+                return Ok(existing.clone());
+            }
+        }
+        item.set_id(0);
+    }
+    upsert(list, item)
+}
 
 trait Item: Clone {
     const WHAT: &'static str;
@@ -365,6 +428,163 @@ mod tests {
             technologies: vec!["Rust".into(), " rust".into(), "".into(), "Go".into()],
             ..Default::default()
         })
+    }
+
+    fn skill(name: &str) -> ProfileItem {
+        ProfileItem::Skill(Skill {
+            name: name.into(),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn batch_keeps_import_order_and_reuses_ids_on_normalized_retry() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let items: Vec<_> = (0..49).map(|i| skill(&format!(" Skill {i} "))).collect();
+        let saved = store.save_profile_items(items.clone())?;
+        assert_eq!(
+            saved.iter().map(ProfileItem::id).collect::<Vec<_>>(),
+            (1..=49).collect::<Vec<_>>()
+        );
+        assert_eq!(store.save_profile_items(items)?, saved);
+        let profile = store.profile()?;
+        assert_eq!(profile.skills.len(), 49);
+        assert_eq!(
+            profile
+                .skills
+                .iter()
+                .map(|s| s.name.clone())
+                .collect::<Vec<_>>(),
+            (0..49).map(|i| format!("Skill {i}")).collect::<Vec<_>>()
+        );
+        let resume = crate::ResumeContent::from_profile(&profile);
+        assert_eq!(
+            resume.skills[0].skills,
+            profile
+                .skills
+                .iter()
+                .map(|s| s.name.clone())
+                .collect::<Vec<_>>()
+        );
+        // Same name with different private details is a distinct entry, not an update.
+        let other = ProfileItem::Skill(Skill {
+            name: "Skill 0".into(),
+            notes: "Different context".into(),
+            ..Default::default()
+        });
+        assert_eq!(store.save_profile_items(vec![other])?[0].id(), 50);
+        assert_eq!(store.profile()?.skills[0].notes, "");
+        Ok(())
+    }
+
+    #[test]
+    fn batch_mixes_sections_and_keeps_replacements_in_place() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let items = vec![
+            skill("Rust"),
+            job("Acme"),
+            skill("Go"),
+            ProfileItem::Education(Education {
+                institution: "University".into(),
+                ..Default::default()
+            }),
+            ProfileItem::Certification(Certification {
+                name: "Certified".into(),
+                ..Default::default()
+            }),
+            ProfileItem::Language(LanguageSkill {
+                language: "Polish".into(),
+                ..Default::default()
+            }),
+            ProfileItem::Project(Project {
+                name: "Project".into(),
+                ..Default::default()
+            }),
+            ProfileItem::CustomSection(CustomSection {
+                title: "Speaking".into(),
+                ..Default::default()
+            }),
+        ];
+        let saved = store.save_profile_items(items.clone())?;
+        assert_eq!(
+            saved.iter().map(ProfileItem::section).collect::<Vec<_>>(),
+            items.iter().map(ProfileItem::section).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            saved.iter().map(ProfileItem::id).collect::<Vec<_>>(),
+            [1, 1, 2, 1, 1, 1, 1, 1]
+        );
+        assert_eq!(store.save_profile_items(items)?, saved);
+        let updates = vec![
+            ProfileItem::Skill(Skill {
+                id: 2,
+                name: "Golang".into(),
+                ..Default::default()
+            }),
+            skill("Python"),
+            ProfileItem::Skill(Skill {
+                id: 1,
+                name: "Rust language".into(),
+                ..Default::default()
+            }),
+        ];
+        let updated = store.save_profile_items(updates.clone())?;
+        assert_eq!(
+            updated.iter().map(ProfileItem::id).collect::<Vec<_>>(),
+            [2, 3, 1]
+        );
+        assert_eq!(store.save_profile_items(updates)?, updated);
+        assert_eq!(
+            store
+                .profile()?
+                .skills
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Rust language", "Golang", "Python"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn batch_validation_conflicts_and_missing_targets_roll_back() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        store.save_profile_item(skill("Rust"))?;
+        let before = store.profile()?;
+        let update = ProfileItem::Skill(Skill {
+            id: 1,
+            name: "Updated".into(),
+            ..Default::default()
+        });
+        let missing = ProfileItem::Skill(Skill {
+            id: 2,
+            name: "Missing".into(),
+            ..Default::default()
+        });
+        let invalid = ProfileItem::Experience(Experience {
+            company: "Acme".into(),
+            title: "Engineer".into(),
+            start: "invalid".into(),
+            ..Default::default()
+        });
+        for items in [
+            vec![update.clone(), skill("Go"), invalid],
+            vec![skill("Go"), missing],
+            vec![update.clone(), update.clone()],
+            vec![update.clone(), skill("Updated")],
+            vec![skill("Updated"), update],
+            vec![],
+            vec![skill("Go"), skill("Go")],
+            vec![ProfileItem::Skill(Skill {
+                id: -1,
+                name: "Negative".into(),
+                ..Default::default()
+            })],
+        ] {
+            assert!(store.save_profile_items(items).is_err());
+            assert_eq!(store.profile()?, before);
+        }
+        Ok(())
     }
 
     #[test]

@@ -121,9 +121,9 @@
         <ul class="plain">
           {% for cert in resume.certifications %}
           <li>
-            {{ cert.name }}{% if cert.issuer %}, {{ cert.issuer }}{% endif %}{% if cert.issued %}
-            <span class="dates">({{ cert.issued | month }})</span>{% endif %} {% if cert.url %}<a
-              href="{{ cert.url }}"
+            {{ cert.name }}{% if cert.issuer | show_issuer(cert.name) %}, {{ cert.issuer }}{% endif
+            %}{% if cert.issued %}&nbsp;<span class="dates">({{ cert.issued | month }})</span>{%
+            endif %} {% if cert.url %}<a href="{{ cert.url }}"
               >{{ cert.url | replace("https://", "") }}</a
             >{% endif %}
           </li>

@@ -234,6 +234,32 @@ pub enum ProfileItem {
     CustomSection(CustomSection),
 }
 
+impl ProfileItem {
+    pub fn section(&self) -> ProfileSection {
+        match self {
+            Self::Experience(_) => ProfileSection::Experience,
+            Self::Skill(_) => ProfileSection::Skill,
+            Self::Education(_) => ProfileSection::Education,
+            Self::Certification(_) => ProfileSection::Certification,
+            Self::Language(_) => ProfileSection::Language,
+            Self::Project(_) => ProfileSection::Project,
+            Self::CustomSection(_) => ProfileSection::CustomSection,
+        }
+    }
+
+    pub fn id(&self) -> i64 {
+        match self {
+            Self::Experience(item) => item.id,
+            Self::Skill(item) => item.id,
+            Self::Education(item) => item.id,
+            Self::Certification(item) => item.id,
+            Self::Language(item) => item.id,
+            Self::Project(item) => item.id,
+            Self::CustomSection(item) => item.id,
+        }
+    }
+}
+
 /// A user-named list, e.g. courses, speaking or specializations. Set id to 0 to add one.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
 #[serde(rename_all = "camelCase", default)]
