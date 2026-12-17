@@ -11,6 +11,12 @@ importers:
       '@ark-ui/react':
         specifier: ^5.40.3
         version: 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@fontsource-variable/gelasio':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/source-sans-3':
+        specifier: 5.3.2
+        version: 5.3.2
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
@@ -327,6 +333,12 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource-variable/gelasio@5.3.1':
+    resolution: {integrity: sha512-by0WWsNXT5/QVA3tIf0T8hvdog4fMfVee/bEMmnhL+eyO27lnZW61Bxc+MI6HoTJM78w7aR8F/uSsOZ2l19jAg==}
+
+  '@fontsource-variable/source-sans-3@5.3.2':
+    resolution: {integrity: sha512-G1t3yt64PlbNXspYNxXe3chh/cv6K1gTOmV36MCaDkmfTyNOaUB7Aqhs/ceUlOxIDvn1rOpwV2eViE/ke+F+Gw==}
 
   '@internationalized/date@3.12.4':
     resolution: {integrity: sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ==}
@@ -2495,6 +2507,10 @@ snapshots:
       '@floating-ui/utils': 0.2.12
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@fontsource-variable/gelasio@5.3.1': {}
+
+  '@fontsource-variable/source-sans-3@5.3.2': {}
 
   '@internationalized/date@3.12.4':
     dependencies:

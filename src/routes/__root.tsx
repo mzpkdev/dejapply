@@ -1,61 +1,58 @@
 import { Link, Outlet, createRootRoute, useLocation } from "@tanstack/react-router";
 
 import { QuickFind } from "../features/applications/index.ts";
-import { Icon, ToastHost, cn } from "../ui-toolkit/index.ts";
+import { useToday } from "../lib/useToday.ts";
+import { ToastHost } from "../ui-toolkit/index.ts";
 
 export const Route = createRootRoute({ component: Root });
 
-const navLink =
-  "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-zinc-500 data-[status=active]:text-accent hover:bg-zinc-50 hover:text-zinc-900";
-const activeNavLink = { className: "bg-zinc-100 font-semibold text-accent" };
+function CurrentDate() {
+  const day = useToday();
+  return (
+    <time dateTime={day} className="ml-auto hidden text-sm text-zinc-500 min-[826px]:block">
+      {new Date(day).toLocaleDateString("en-GB", {
+        timeZone: "UTC",
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      })}
+    </time>
+  );
+}
 
 function Root() {
-  const applications = useLocation({
-    select: (location) => location.pathname.startsWith("/applications/"),
-  });
+  const path = useLocation({ select: (location) => location.pathname });
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-paper/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-6 lg:gap-10">
+      <header className="sticky top-0 z-10 bg-paper">
+        <div className="page-width flex h-(--header-height) items-center gap-[clamp(2rem,6vw,5.625rem)] border-b border-zinc-200">
           <Link
             to="/"
-            className="flex items-center gap-2 font-serif text-lg font-bold tracking-tight"
+            className="flex items-center gap-2.5 font-serif text-[19px] font-semibold tracking-[-0.035em]"
           >
-            <svg
-              viewBox="0 0 36 32"
-              width="36"
-              height="32"
-              aria-hidden="true"
-              fill="none"
-              strokeLinecap="round"
-              strokeWidth="2.4"
-            >
-              <path d="M8 19a10 10 0 0 1 20 0" fill="#ef9243" />
-              <path d="M18 2v3M5 7l2 2M31 7l-2 2" stroke="#ef9243" />
-              <path d="M2 19h32M6 24h24M13 29h10" stroke="currentColor" />
+            <svg viewBox="0 0 40 30" width="32" fill="none" strokeWidth="1.8" aria-hidden="true">
+              <path d="M8 18a12 12 0 0 1 24 0" className="fill-sage/15 stroke-sage" />
+              <path d="M2 18h36M7 23h26M15 28h10" className="stroke-accent" />
             </svg>
             hopesndreams
           </Link>
-          <nav aria-label="Main" className="flex items-center gap-1">
+          <nav aria-label="Main" className="flex h-full gap-5 lg:gap-[30px]">
             <Link
               to="/"
               activeOptions={{ exact: true, includeSearch: false }}
-              activeProps={activeNavLink}
-              className={cn(navLink, applications && activeNavLink.className)}
+              aria-current={path.startsWith("/applications/") ? "page" : undefined}
+              className="tab-link"
             >
-              <Icon name="case" className="hidden size-4 md:block" />
               Applications
             </Link>
-            <Link to="/profile" activeProps={activeNavLink} className={navLink}>
-              <Icon name="person" className="hidden size-4 md:block" />
+            <Link to="/profile" className="tab-link">
               Profile
             </Link>
-            <Link to="/resumes" activeProps={activeNavLink} className={navLink}>
-              <Icon name="file" className="hidden size-4 md:block" />
+            <Link to="/resumes" className="tab-link">
               Resumes
             </Link>
           </nav>
-          <QuickFind />
+          {path === "/" ? <CurrentDate /> : <QuickFind />}
         </div>
       </header>
       <Outlet />

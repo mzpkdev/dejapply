@@ -14,7 +14,7 @@ function ResumePage() {
   const resume = useQuery({ queryKey: keys.resume(id), queryFn: () => commands.getResume(id) });
 
   return (
-    <main className="mx-auto flex max-w-[110rem] flex-col gap-4 px-6 py-6">
+    <main className="page-width flex max-w-[110rem] flex-col gap-4 py-6">
       <Link to="/resumes" className="text-sm text-zinc-500 hover:text-zinc-900">
         ← All resumes
       </Link>

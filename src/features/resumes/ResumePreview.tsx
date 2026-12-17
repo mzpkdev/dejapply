@@ -26,11 +26,7 @@ export function ResumePreview({ content, template }: { content: ResumeContent; t
         </ErrorMessage>
       )}
       {html.data !== undefined && <ScaledFrame html={html.data} title="Resume preview" />}
-      {html.isPending && (
-        <p className="rounded-md border border-zinc-200 bg-zinc-100 p-6 text-sm text-zinc-500">
-          Rendering…
-        </p>
-      )}
+      {html.isPending && <p className="py-6 text-sm text-zinc-500">Rendering…</p>}
     </div>
   );
 }

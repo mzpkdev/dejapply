@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 
-import { employer, formatBytes, formatRange, formatSalary, isStatus } from "./format.ts";
+import {
+  employer,
+  formatBytes,
+  formatListDate,
+  formatRange,
+  formatSalary,
+  isStatus,
+} from "./format.ts";
 
 test("salary ranges read naturally", () => {
   const base = { contract: "b2b", currency: "PLN", period: "month" } as const;
@@ -23,6 +30,11 @@ test("helpers", () => {
   expect(isStatus("ghosted")).toBe(false);
   expect(isStatus("constructor")).toBe(false);
   expect(formatBytes(2048)).toBe("2 KB");
+});
+
+test("the list shows the year only outside the current calendar year", () => {
+  expect(formatListDate("2026-01-01", "2026-01-02")).toBe("1 Jan");
+  expect(formatListDate("2025-12-31", "2026-01-02")).toBe("31 Dec 2025");
 });
 
 test("date ranges", () => {

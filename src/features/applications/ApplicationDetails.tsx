@@ -28,15 +28,15 @@ export function ApplicationDetails({ app }: { app: Application }) {
       <header className="flex flex-col gap-2">
         <p className="font-semibold text-accent">{employer(app)}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-serif text-3xl font-semibold tracking-tight">{app.title}</h1>
+          <h1 className="page-title">{app.title}</h1>
           <StatusBadge status={app.status} />
           <span className="text-xs text-zinc-500">since {formatDate(app.statusSince)}</span>
         </div>
       </header>
 
-      <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(0,1fr)_25rem]">
+      <div className="grid items-start gap-9 min-[900px]:grid-cols-[minmax(0,1fr)_25rem]">
         <div className="flex min-w-0 flex-col gap-4 max-[900px]:contents">
-          <dl className="grid grid-cols-2 gap-4 panel p-5 text-sm">
+          <dl className="grid grid-cols-2 gap-4 border-t border-zinc-200 pt-5 text-sm">
             <Fact label="Applied">{formatDate(app.appliedOn)}</Fact>
             <Fact label="Location">
               {[app.location, app.workMode && workModeLabels[app.workMode]]
@@ -97,7 +97,7 @@ export function ApplicationDetails({ app }: { app: Application }) {
           <div className="flex min-w-0 flex-col gap-4 max-[900px]:order-last">
             <Section title="Posting">
               {app.description ? (
-                <article className="prose prose-sm max-w-none overflow-x-auto prose-zinc dark:prose-invert prose-headings:mt-5 prose-headings:mb-2 prose-headings:text-sm prose-headings:font-semibold">
+                <article className="prose prose-sm max-w-none overflow-x-auto prose-zinc prose-headings:mt-5 prose-headings:mb-2 prose-headings:text-sm prose-headings:font-semibold">
                   <Markdown remarkPlugins={[remarkGfm]}>{app.description}</Markdown>
                 </article>
               ) : (
@@ -123,7 +123,7 @@ export function ApplicationDetails({ app }: { app: Application }) {
             )}
           </div>
         </div>
-        <aside className="flex flex-col gap-4 panel p-5 min-[900px]:sticky min-[900px]:top-20 min-[900px]:max-h-[calc(100vh-6rem)] min-[900px]:overflow-auto">
+        <aside className="flex flex-col gap-4 border-t border-zinc-200 pt-5 min-[900px]:sticky min-[900px]:top-[calc(var(--header-height)+1rem)] min-[900px]:max-h-[calc(100vh-var(--header-height)-2rem)] min-[900px]:scroll-pane min-[900px]:pr-3">
           <h2 className="flex items-center gap-2 font-serif text-xl font-semibold">
             <Icon name="clock" className="size-5 text-accent" />
             Timeline
@@ -131,7 +131,7 @@ export function ApplicationDetails({ app }: { app: Application }) {
           <ol className="ml-1 flex flex-col gap-5 border-l border-zinc-200 pl-4">
             {app.timeline.toReversed().map((event) => (
               <li key={event.id} className="relative text-sm first:[&>span]:bg-accent">
-                <span className="absolute top-1.5 -left-[21px] size-2 rounded-full bg-zinc-300" />
+                <span className="absolute top-1.5 -left-[21px] size-2 bg-zinc-300" />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-zinc-500">{formatDate(event.occurredOn)}</span>
                   {event.status && <StatusBadge status={event.status} />}
@@ -161,7 +161,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2 panel p-5">
+    <section className="flex flex-col gap-2 border-t border-zinc-200 pt-5">
       <h2 className="font-serif text-xl font-semibold">{title}</h2>
       {children}
     </section>

@@ -18,7 +18,7 @@ function ApplicationPage() {
   });
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-6">
+    <main className="page-width flex flex-col gap-6 py-6">
       <Link to="/" className="text-sm text-zinc-500 hover:text-zinc-900">
         ← All applications
       </Link>

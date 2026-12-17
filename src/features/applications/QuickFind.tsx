@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { commands, keys } from "../../lib/commands.ts";
 import { employer, formatDate } from "../../lib/format.ts";
-import { Button, Dialog, Portal, ErrorMessage, Icon, Input } from "../../ui-toolkit/index.ts";
+import { Button, Dialog, Portal, ErrorMessage, Icon, Input, cn } from "../../ui-toolkit/index.ts";
 import { StatusBadge } from "./StatusBadge.tsx";
 
 // Keep normal links and Tab order. Arrows move between results and back to the search field.
@@ -29,7 +29,7 @@ export function navigateResults(event: KeyboardEvent<HTMLElement>) {
   }
 }
 
-export function QuickFind() {
+export function QuickFind({ compact = false }: { compact?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -74,20 +74,26 @@ export function QuickFind() {
         <Button
           variant="ghost"
           aria-keyshortcuts="Control+k Meta+k"
-          className="ml-auto flex shrink-0 items-center gap-2 px-1 text-[13px]"
+          aria-label="Quick find"
+          className={cn(
+            "flex shrink-0 items-center gap-2 px-0 text-sm",
+            compact ? "absolute right-0" : "ml-auto",
+          )}
         >
-          <Icon name="search" />
-          Quick find
-          <kbd className="rounded border border-zinc-300 px-1.5 py-0.5 font-sans text-xs">
-            Ctrl K
-          </kbd>
+          {!compact && (
+            <>
+              <Icon name="search" />
+              Quick find
+            </>
+          )}
+          <kbd className="font-sans text-xs font-normal">Ctrl K</kbd>
         </Button>
       </Dialog.Trigger>
       <Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-zinc-900/20" />
         <Dialog.Positioner className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh]">
           <Dialog.Content
-            className="flex max-h-[80vh] w-full max-w-xl flex-col gap-3 panel p-4 shadow-xl"
+            className="flex max-h-[80vh] w-full max-w-xl flex-col gap-3 border border-zinc-200 bg-paper p-6"
             onKeyDown={navigateResults}
             data-results
           >
@@ -121,7 +127,7 @@ export function QuickFind() {
                   : "Your applications will appear here as you send them."}
               </output>
             )}
-            <div className="overflow-auto p-1.5">
+            <div className="scroll-pane p-1.5">
               {results.data?.map((app) => (
                 <Link
                   key={app.id}
@@ -129,7 +135,7 @@ export function QuickFind() {
                   to="/applications/$id"
                   params={{ id: String(app.id) }}
                   onClick={() => changeOpen(false)}
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-zinc-50 focus:bg-zinc-100"
+                  className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-zinc-100 focus:bg-zinc-100"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{employer(app)}</div>

@@ -11,7 +11,7 @@ export function HighlightsEditor({ value, onChange }: EditorProps<Highlight[]>) 
       blank={() => ({ bullet: "", details: "" })}
       addLabel="+ Add highlight"
       noun="highlight"
-      rowClassName="flex gap-2 rounded-md border border-zinc-200 p-2"
+      rowClassName="flex gap-2 py-2"
       renderRow={(highlight, index, update) => (
         <div className="flex flex-1 flex-col gap-2">
           <TextAreaField

@@ -40,7 +40,7 @@ export function ScaledFrame({
   return (
     <div
       ref={box}
-      className="overflow-hidden rounded-md border border-zinc-200 bg-zinc-100 [color-scheme:light]"
+      className="overflow-hidden border border-zinc-200 bg-zinc-100 [color-scheme:light]"
     >
       <div
         className="mx-auto bg-white"

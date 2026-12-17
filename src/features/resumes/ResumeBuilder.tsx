@@ -120,7 +120,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
         />
       )}
 
-      <header className="sticky top-16 z-5 flex items-center justify-between gap-3 border-b border-zinc-200 bg-paper py-3">
+      <header className="sticky top-(--header-height) z-5 flex items-center justify-between gap-3 border-b border-zinc-200 bg-paper py-3">
         <div className="min-w-0 flex-1">
           <h1
             title={current.name}
@@ -198,7 +198,10 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
               }}
             />
           </div>
-          <section aria-label="Resume" className="flex flex-col gap-3 panel p-4">
+          <section
+            aria-label="Resume"
+            className="flex flex-col gap-3 border-t border-zinc-200 pt-4"
+          >
             <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
               <TextField label="Name" value={current.name} onChange={(name) => edit({ name })} />
               <TemplateSelect
@@ -231,7 +234,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
 
         <div
           className={cn(
-            "min-w-0 flex-col gap-4 lg:sticky lg:top-40 lg:flex lg:max-h-[calc(100vh-11rem)] lg:overflow-auto lg:pr-2",
+            "min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--header-height)+6rem)] lg:flex lg:max-h-[calc(100vh-var(--header-height)-7rem)] lg:scroll-pane lg:pr-2",
             preview ? "flex" : "hidden",
           )}
         >

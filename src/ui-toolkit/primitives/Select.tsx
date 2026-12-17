@@ -59,7 +59,7 @@ export function Select({
       <ArkSelect.Control>
         <ArkSelect.Trigger
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-md border border-zinc-300 bg-surface px-2.5 text-left shadow-xs focus:border-accent focus:ring-2 focus:ring-accent/15 focus:outline-none data-disabled:opacity-40 data-[state=open]:border-zinc-500",
+            "flex w-full items-center justify-between gap-2 field-line text-left data-disabled:opacity-40 data-[state=open]:border-accent",
             size === "sm" ? "py-1 text-xs" : "py-1.5 text-sm",
           )}
         >
@@ -71,12 +71,12 @@ export function Select({
       </ArkSelect.Control>
       <Portal>
         <ArkSelect.Positioner className="z-20">
-          <ArkSelect.Content className="z-20 max-h-72 max-w-sm overflow-auto rounded-md border border-zinc-200 bg-surface p-1 text-sm break-words shadow-md focus:outline-none">
+          <ArkSelect.Content className="z-20 max-h-72 max-w-sm scroll-pane border border-zinc-200 bg-surface p-1 text-sm break-words focus:outline-none">
             {collection.items.map((item) => (
               <ArkSelect.Item
                 key={item.value}
                 item={item}
-                className="flex cursor-pointer items-center justify-between gap-3 rounded px-2 py-1 data-disabled:opacity-40 data-highlighted:bg-zinc-100 data-[state=checked]:font-medium"
+                className="flex cursor-pointer items-center justify-between gap-3 px-2 py-1 data-disabled:opacity-40 data-highlighted:bg-zinc-100 data-[state=checked]:font-medium"
               >
                 <ArkSelect.ItemText>{item.label}</ArkSelect.ItemText>
                 <ArkSelect.ItemIndicator aria-hidden>✓</ArkSelect.ItemIndicator>

@@ -42,7 +42,7 @@ export function EntrySection<T>({
       id={"resume-" + title}
       tabIndex={-1}
       aria-label={title}
-      className="flex scroll-mt-24 flex-col gap-3 panel p-4"
+      className="flex scroll-mt-24 flex-col gap-3 border-t border-zinc-200 pt-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold tracking-tight">
@@ -84,7 +84,7 @@ export function EntrySection<T>({
         </div>
       </div>
       {items.length > 0 && (
-        <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+        <ul className="divide-y divide-zinc-100 border-t border-zinc-200">
           {items.map((item, index) => (
             <Collapsible.Root
               key={index}

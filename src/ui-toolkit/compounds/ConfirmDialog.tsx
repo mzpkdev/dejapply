@@ -46,9 +46,9 @@ export function ConfirmDialog({
     >
       {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/45" />
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-zinc-900/20" />
         <Dialog.Positioner className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <Dialog.Content className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-zinc-200 bg-surface p-4 shadow-lg">
+          <Dialog.Content className="flex w-full max-w-sm flex-col gap-3 border border-zinc-200 bg-surface p-6">
             <Dialog.Title className="text-sm font-semibold tracking-tight">{title}</Dialog.Title>
             {description && (
               <Dialog.Description className="text-sm text-zinc-600">

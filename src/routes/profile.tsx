@@ -24,7 +24,7 @@ function ProfilePage() {
   const data = profile.data;
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-6">
+    <main className="page-width flex flex-col gap-8 page-spacing">
       <PageHeader
         title="Profile"
         description={
@@ -39,7 +39,7 @@ function ProfilePage() {
         <DraftGuard>
           <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
             <ProfileOutline profile={data} />
-            <div className="flex min-w-0 flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-10">
               <BasicsForm basics={data.basics} />
               <ExperienceSection items={data.experience} />
               <ProjectSection items={data.projects} />

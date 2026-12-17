@@ -50,7 +50,7 @@ export function ItemSection<T extends { id: number }>({
       tabIndex={-1}
       id={section}
       aria-label={title}
-      className="flex flex-col gap-3 panel p-5 max-lg:scroll-mt-24"
+      className="flex flex-col gap-3 max-lg:scroll-mt-24"
     >
       <div className="flex items-center justify-between">
         <h2 className="font-serif text-xl font-semibold tracking-tight">{heading}</h2>
@@ -63,11 +63,11 @@ export function ItemSection<T extends { id: number }>({
       )}
       <ul className="divide-y divide-zinc-100 border-t border-zinc-200">
         {items.length === 0 && editing !== 0 && (
-          <li className="px-3 py-3 text-sm text-zinc-400">Add an entry when you’re ready.</li>
+          <li className="py-3 text-sm text-zinc-400">Add an entry when you’re ready.</li>
         )}
         {items.map((item, index) =>
           editing === item.id ? (
-            <li key={item.id} className="bg-zinc-50 p-3">
+            <li key={item.id} className="py-3">
               <ItemForm
                 initial={item}
                 toItem={toItem}
@@ -76,7 +76,10 @@ export function ItemSection<T extends { id: number }>({
               />
             </li>
           ) : (
-            <li key={item.id} className="flex items-start gap-3 py-3">
+            <li
+              key={item.id}
+              className="flex items-start gap-3 py-3 focus-within:bg-zinc-100 hover:bg-zinc-100"
+            >
               <div className="min-w-0 flex-1 text-sm">
                 <View item={item} />
               </div>
@@ -101,7 +104,7 @@ export function ItemSection<T extends { id: number }>({
           ),
         )}
         {editing === 0 && (
-          <li className="bg-zinc-50 p-3">
+          <li className="py-3">
             <ItemForm
               initial={blank()}
               toItem={toItem}

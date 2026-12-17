@@ -1,5 +1,5 @@
 import type { Profile } from "../../bindings/Profile.ts";
-import { Button, Icon } from "../../ui-toolkit/index.ts";
+import { Button } from "../../ui-toolkit/index.ts";
 
 export function ProfileOutline({ profile }: { profile: Profile }) {
   const sections = [
@@ -14,12 +14,9 @@ export function ProfileOutline({ profile }: { profile: Profile }) {
   return (
     <nav
       aria-label="Profile sections"
-      className="sticky top-16 z-5 flex flex-wrap gap-1 bg-paper py-2 lg:top-20 lg:flex-col lg:py-0"
+      className="sticky top-(--header-height) z-5 flex flex-wrap gap-1 bg-paper py-2 lg:top-[calc(var(--header-height)+1rem)] lg:max-h-[calc(100vh-var(--header-height)-2rem)] lg:scroll-pane lg:flex-col lg:flex-nowrap lg:py-0 lg:pr-2"
     >
       <div className="mb-3 hidden items-center gap-3 px-2 lg:flex">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-skyline font-serif text-lg font-bold">
-          {profile.basics.name.trim().charAt(0).toUpperCase() || <Icon name="person" />}
-        </span>
         <span className="truncate text-sm font-semibold">
           {profile.basics.name || "Your profile"}
         </span>

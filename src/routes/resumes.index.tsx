@@ -32,7 +32,7 @@ function ResumesPage() {
     resume.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-6">
+    <main className="page-width flex flex-col gap-6 page-spacing">
       <PageHeader
         title="Resumes"
         description="Start with your profile, then bring the most relevant parts of your story forward for each role."
@@ -70,26 +70,21 @@ function ResumesPage() {
             />
           </div>
           {visible?.length === 0 && <EmptyState>No resumes match that name.</EmptyState>}
-          <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="divide-y divide-zinc-200 border-y border-zinc-200">
             {visible?.map((resume) => (
               <li
                 key={resume.id}
-                className="relative flex flex-col gap-4 panel p-5 hover:border-accent"
+                className="relative flex items-center gap-5 py-4 focus-within:bg-zinc-100 hover:bg-zinc-100"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-accent">
-                    <Icon name="file" className="size-5" />
-                  </span>
-                  <span className="text-xs font-medium text-zinc-500">{resume.template}</span>
-                </div>
                 <Link
                   to="/resumes/$id"
                   params={{ id: String(resume.id) }}
-                  className="flex-1 font-semibold after:absolute after:inset-0 hover:text-accent"
+                  className="min-w-0 flex-1 font-semibold after:absolute after:inset-0 hover:text-accent"
                 >
                   {resume.name}
                 </Link>
-                <div className="flex items-center justify-between gap-2 border-t border-zinc-100 pt-3 text-xs text-zinc-500">
+                <span className="text-sm text-zinc-500">{resume.template}</span>
+                <div className="flex items-center gap-5 text-sm text-zinc-500">
                   Updated {formatTimestamp(resume.updatedAt)}
                   <ConfirmButton
                     className="relative hover:text-rose-700"

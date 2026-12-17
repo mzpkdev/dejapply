@@ -1,67 +1,78 @@
+@import "@fontsource-variable/gelasio/index.css";
+@import "@fontsource-variable/source-sans-3/index.css";
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
 @theme {
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-serif: Gelasio, Georgia, serif;
-  --color-paper: #faf9f5;
-  --color-surface: #fff;
-  --color-accent: #1b6658;
-  --color-action: #20685b;
-  --color-skyline: #fff0d6;
-  --color-zinc-50: #f5f6f2;
-  --color-zinc-100: #eaf0eb;
-  --color-zinc-200: #dce2dc;
-  --color-zinc-300: #c7d0ca;
-  --color-zinc-400: #687871;
-  --color-zinc-500: #5c6e68;
-  --color-zinc-600: #475b54;
-  --color-zinc-700: #384d46;
-  --color-zinc-800: #243f37;
-  --color-zinc-900: #17352f;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --color-paper: #101c1d;
-    --color-surface: #182829;
-    --color-accent: #85d8ba;
-    --color-action: #237566;
-    --color-skyline: #25354b;
-    --color-zinc-50: #203233;
-    --color-zinc-100: #273f3e;
-    --color-zinc-200: #334948;
-    --color-zinc-300: #48605c;
-    --color-zinc-400: #9cafa9;
-    --color-zinc-500: #aec1bb;
-    --color-zinc-600: #c1d3cb;
-    --color-zinc-700: #d2e0db;
-    --color-zinc-800: #e1eee7;
-    --color-zinc-900: #f4f4e9;
-    --color-sky-50: #16384a;
-    --color-sky-700: #96d9ff;
-    --color-violet-50: #382f52;
-    --color-violet-700: #ccb8ff;
-    --color-amber-50: #473722;
-    --color-amber-700: #ffd180;
-    --color-amber-800: #ffd994;
-    --color-emerald-50: #164235;
-    --color-emerald-700: #82eac0;
-    --color-rose-50: #462933;
-    --color-rose-700: #ffb1c2;
-    --color-red-600: #ffafac;
-  }
+  --font-sans: "Source Sans 3 Variable", system-ui, sans-serif;
+  --font-serif: "Gelasio Variable", Georgia, serif;
+  --text-xs: 0.84375rem;
+  --text-sm: 0.9375rem;
+  --color-paper: #fdfaf7;
+  --color-surface: var(--color-paper);
+  --color-accent: #995f49;
+  --color-sage: #596d55;
+  --color-plum: #7c5e6e;
+  --color-zinc-50: #faf5f0;
+  --color-zinc-100: #f7f1eb;
+  --color-zinc-200: #eae0d7;
+  --color-zinc-300: #d7c8bc;
+  --color-zinc-400: #78695f;
+  --color-zinc-500: #75665d;
+  --color-zinc-600: #65584f;
+  --color-zinc-700: #554840;
+  --color-zinc-800: #473b35;
+  --color-zinc-900: #382d2a;
+  --color-amber-50: #f6ede3;
+  --color-amber-700: #885735;
+  --color-rose-50: #faefeb;
+  --color-rose-300: #dab6ae;
+  --color-rose-500: #b06158;
+  --color-rose-700: #984b41;
+  --color-red-600: var(--color-rose-700);
+  --color-emerald-50: #eff2ea;
+  --color-emerald-300: #bbc7b2;
+  --color-emerald-700: var(--color-sage);
 }
 
 @layer base {
+  :root {
+    color-scheme: only light;
+    --header-height: 4.875rem;
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+  }
+  @media (max-height: 650px) {
+    :root {
+      --header-height: 3.5rem;
+    }
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-zinc-300) transparent;
+  }
+  html,
+  textarea {
+    scrollbar-gutter: stable;
+  }
+  @supports not (scrollbar-width: thin) {
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--color-zinc-300);
+    }
+  }
   body {
     @apply bg-paper text-zinc-900 antialiased;
   }
   main {
     overflow-wrap: anywhere;
   }
-  html {
-    scroll-padding-top: 5rem;
+  input,
+  textarea,
+  button {
+    border-radius: 0;
   }
   button:enabled {
     cursor: pointer;
@@ -93,11 +104,33 @@
   }
 }
 
-@utility panel {
-  border-radius: 1rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-zinc-200);
-  box-shadow: 0 2px 4px #163a3005;
+@utility scroll-pane {
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+@utility page-width {
+  @apply mx-auto w-[93%] max-w-[70rem] min-[981px]:w-[90%];
+}
+
+@utility page-title {
+  @apply font-serif text-[2.625rem] leading-[1.18] font-normal tracking-[-0.035em] [@media(max-height:650px)]:text-[2rem];
+}
+
+@utility page-spacing {
+  @apply pt-[2.875rem] pb-8 [@media(max-height:650px)]:pt-5;
+}
+
+@utility field-line {
+  @apply border-b border-zinc-300 bg-transparent font-normal text-zinc-900 focus-within:border-accent focus-within:shadow-[0_1px_0_var(--color-accent)] hover:border-accent focus:outline-none data-invalid:border-rose-500;
+}
+
+@utility tab-link {
+  @apply -mb-px flex items-center border-b-2 border-transparent text-sm whitespace-nowrap text-zinc-500 hover:border-current hover:text-accent;
+  &[aria-current="page"],
+  &[data-state="checked"] {
+    @apply border-accent font-semibold text-accent;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

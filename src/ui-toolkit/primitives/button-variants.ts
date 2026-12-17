@@ -3,17 +3,17 @@ import { cn } from "../cn.ts";
 const base = "disabled:pointer-events-none disabled:opacity-40";
 
 export const buttonVariants = {
-  primary: "bg-action text-white hover:bg-[#165447]",
-  secondary: "border border-zinc-300 bg-surface text-zinc-800 hover:bg-zinc-50",
-  danger: "bg-rose-600 text-white hover:bg-rose-800",
+  primary: "font-semibold text-accent hover:bg-zinc-100",
+  secondary: "text-zinc-800 hover:bg-zinc-100 hover:text-accent",
+  danger: "text-rose-700 hover:bg-rose-50",
   /** Quiet text button, for row actions and "+ Add" links. */
-  ghost: "text-zinc-500 hover:text-zinc-900 disabled:opacity-30",
-  link: "text-sky-700 hover:underline",
+  ghost: "text-zinc-500 hover:text-accent hover:underline underline-offset-4 disabled:opacity-30",
+  link: "text-accent hover:underline underline-offset-4",
 } as const;
 
 export const buttonSizes = {
-  md: "rounded-md px-3 py-1.5 text-sm font-medium",
-  sm: "rounded-md px-2 py-1 text-xs font-medium",
+  md: "px-3 py-1.5 text-sm",
+  sm: "px-2 py-1 text-xs",
   /** Inline text, no padding. */
   xs: "text-xs",
 } as const;

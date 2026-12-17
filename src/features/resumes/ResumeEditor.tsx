@@ -39,7 +39,7 @@ export function ResumeEditor({
         id="resume-Basics"
         tabIndex={-1}
         aria-label="Basics"
-        className="flex scroll-mt-24 flex-col gap-3 panel p-4"
+        className="flex scroll-mt-24 flex-col gap-3 border-t border-zinc-200 pt-4"
       >
         <h3 className="text-sm font-semibold tracking-tight">Basics</h3>
         <div className="grid gap-3 sm:grid-cols-2">

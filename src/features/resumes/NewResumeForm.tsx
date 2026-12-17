@@ -26,7 +26,7 @@ export function NewResumeForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-2 panel p-5">
+    <form onSubmit={onSubmit} className="flex flex-col gap-2 border-y border-zinc-200 py-6">
       <div className="flex items-end gap-4">
         <TextField
           label="New resume name"

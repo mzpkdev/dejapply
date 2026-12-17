@@ -63,10 +63,7 @@ export function TimelineForm({ applicationId }: { applicationId: number }) {
   usePendingDraft(!empty);
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3"
-    >
+    <form onSubmit={onSubmit} className="flex flex-col gap-2 border-t border-zinc-200 pt-3">
       <div className="flex gap-2">
         <Select
           label="New status"

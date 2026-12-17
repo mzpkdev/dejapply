@@ -4,9 +4,6 @@ import { Badge } from "../../ui-toolkit/index.ts";
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
   return (
-    <Badge className={`${statusStyles[status]} ${className ?? ""}`}>
-      <span aria-hidden="true" className="mr-1.5 size-1.5 rounded-full bg-current" />{" "}
-      {statusLabels[status]}
-    </Badge>
+    <Badge className={`${statusStyles[status]} ${className ?? ""}`}>{statusLabels[status]}</Badge>
   );
 }

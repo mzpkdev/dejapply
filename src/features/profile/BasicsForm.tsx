@@ -35,7 +35,7 @@ export function BasicsForm({ basics }: { basics: Basics }) {
       id="basics"
       tabIndex={-1}
       onSubmit={onSubmit}
-      className="flex flex-col gap-4 panel p-5 max-lg:scroll-mt-24"
+      className="flex flex-col gap-4 max-lg:scroll-mt-24"
     >
       <h2 className="font-serif text-xl font-semibold tracking-tight">Basics</h2>
       <div className="grid gap-3 sm:grid-cols-2">
