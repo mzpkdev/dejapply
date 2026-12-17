@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   UserRound,
   X,
@@ -19,6 +20,7 @@ import {
 import { cn } from "../cn.ts";
 
 const icons = {
+  filters: SlidersHorizontal,
   search: Search,
   file: FileText,
   person: UserRound,

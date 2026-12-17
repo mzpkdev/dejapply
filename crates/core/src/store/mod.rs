@@ -7,7 +7,7 @@ mod resumes;
 
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, functions::FunctionFlags};
 
 use crate::migrations::{MIGRATIONS, migrate};
 use crate::{AppInfo, DataDir, Result};
@@ -30,6 +30,13 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         migrate(&mut conn, MIGRATIONS)?;
+        // SQLite's built-in lower() only handles ASCII.
+        conn.create_scalar_function(
+            "fold",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| Ok(crate::normalize::fold(&ctx.get::<String>(0)?)),
+        )?;
         Ok(Self { conn, data_dir })
     }
 

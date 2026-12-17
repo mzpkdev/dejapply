@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::normalize::{company_key, fold, title_key};
-use crate::{Error, Result, SalaryRange, Store, WorkMode, time};
+use crate::{Contract, Error, PayPeriod, Result, SalaryRange, Store, WorkMode, time};
 
 text_enum! {
     JobBoard {
@@ -191,7 +191,15 @@ pub struct BoardSync {
 #[ts(export)]
 pub struct PositionQuery {
     pub keyword: String,
-    pub remote: bool,
+    pub work_mode: Option<WorkMode>,
+    pub city: String,
+    pub company: String,
+    pub skill: String,
+    pub seniority: String,
+    pub contract: Option<Contract>,
+    pub salary_only: bool,
+    pub minimum_pln: Option<u32>,
+    pub pay_period: Option<PayPeriod>,
     pub board: Option<JobBoard>,
     pub view: PositionView,
     pub limit: u32,
@@ -465,14 +473,17 @@ impl Store {
             "SELECT board,last_success,page,has_more FROM position_syncs WHERE keyword=? AND remote=?",
         )?;
         let syncs = sync_statement
-            .query_map(params![keyword, query.remote], |row| {
-                Ok(BoardSync {
-                    board: row.get(0)?,
-                    last_success: row.get(1)?,
-                    page: row.get(2)?,
-                    has_more: row.get(3)?,
-                })
-            })?
+            .query_map(
+                params![keyword, query.work_mode == Some(WorkMode::Remote)],
+                |row| {
+                    Ok(BoardSync {
+                        board: row.get(0)?,
+                        last_success: row.get(1)?,
+                        page: row.get(2)?,
+                        has_more: row.get(3)?,
+                    })
+                },
+            )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         // Find existing applications via the boards' unique indexes. Searching
         // a large collection never needs to parse a URL for every saved job.
@@ -533,10 +544,20 @@ impl Store {
         let mut stmt = tx.prepare(include_str!("positions.sql"))?;
         let dismissed = matches!(query.view, PositionView::Dismissed);
         let expired = matches!(query.view, PositionView::Expired);
+        let city = fold(query.city.trim());
+        let skill = query.skill.trim();
         let mut rows = stmt.query(named_params! {
             ":now": now,
             ":board": query.board,
-            ":remote": query.remote,
+            ":mode": query.work_mode,
+            ":city": city,
+            ":company": fold(query.company.trim()),
+            ":skill": skill,
+            ":level": query.seniority.trim(),
+            ":contract": query.contract,
+            ":paid": query.salary_only,
+            ":minimum": query.minimum_pln,
+            ":period": query.pay_period.unwrap_or(PayPeriod::Month),
             ":keyword": keyword,
             ":include_expired": expired || dismissed,
             ":dismissed": dismissed,
@@ -568,9 +589,21 @@ impl Store {
             total = row.get(6)?;
             let role = (row.get::<_, String>(7)?, row.get::<_, String>(8)?);
             group.similar_id = group.similar_id.or_else(|| roles.get(&role).copied());
-            group
-                .listings
-                .push(serde_json::from_str(&row.get::<_, String>(9)?)?);
+            let mut listing: Position = serde_json::from_str(&row.get::<_, String>(9)?)?;
+            // The compact row only shows the first city and three skills.
+            if group.listings.is_empty() {
+                if !city.is_empty() {
+                    listing
+                        .cities
+                        .sort_by_key(|name| !fold(name).contains(&city));
+                }
+                if !skill.is_empty() {
+                    listing
+                        .skills
+                        .sort_by_key(|name| !name.eq_ignore_ascii_case(skill));
+                }
+            }
+            group.listings.push(listing);
         }
         similarity::suggest(&tx, &mut groups, &now)?;
         Ok(PositionResults {
@@ -752,6 +785,104 @@ mod tests {
             view,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn filters_match_one_listing_and_keep_its_other_links() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let mut a = listing(JobBoard::NoFluffJobs, "a");
+        a.cities.push("Łódź".into());
+        a.skills.push("JavaScript".into());
+        let mut b = Position {
+            board: JobBoard::JustJoinIt,
+            skills: vec!["C++".into(), "Java".into()],
+            salary: Some(SalaryRange {
+                contract: Contract::B2b,
+                min: Some(120),
+                max: Some(160),
+                currency: "PLN".into(),
+                period: PayPeriod::Hour,
+            }),
+            ..a.clone()
+        };
+        store.save_positions(a.board, "", false, 1, page(vec![a]))?;
+        store.save_positions(b.board, "", false, 1, page(vec![b.clone()]))?;
+        let mut q = PositionQuery {
+            city: "lodz".into(),
+            company: "ACM".into(),
+            skill: "java".into(),
+            seniority: "senior".into(),
+            work_mode: Some(WorkMode::Hybrid),
+            contract: Some(Contract::B2b),
+            minimum_pln: Some(160),
+            pay_period: Some(PayPeriod::Hour),
+            ..query(PositionView::Available)
+        };
+        let found = store.positions(&q)?;
+        assert_eq!(found.total, 1);
+        assert_eq!(found.groups[0].listings.len(), 2);
+        let first = &found.groups[0].listings[0];
+        assert_eq!(first.board, b.board);
+        assert_eq!(first.cities[0], "Łódź");
+        assert_eq!(first.skills[0], "Java");
+        q.skill = "JavaScript".into();
+        assert_eq!(store.positions(&q)?.total, 0);
+        q.skill = "c++".into();
+        assert_eq!(store.positions(&q)?.total, 1);
+        q.minimum_pln = Some(161);
+        assert_eq!(store.positions(&q)?.total, 0);
+        q.minimum_pln = Some(100);
+        q.pay_period = Some(PayPeriod::Month);
+        assert_eq!(store.positions(&q)?.total, 0);
+        q.pay_period = Some(PayPeriod::Hour);
+        b.salary.as_mut().unwrap().currency = "EUR".into();
+        store.save_positions(b.board, "", false, 1, page(vec![b]))?;
+        assert_eq!(store.positions(&q)?.total, 0);
+        q.minimum_pln = None;
+        q.salary_only = true;
+        assert_eq!(store.positions(&q)?.total, 1);
+        q.contract = Some(Contract::Employment);
+        assert_eq!(store.positions(&q)?.total, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn filters_apply_before_counts_and_limits_and_keep_the_search_cursor() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let board = JobBoard::NoFluffJobs;
+        let mut a = listing(board, "one");
+        a.work_mode = Some(WorkMode::Remote);
+        a.skills.push("Java".into());
+        let mut b = a.clone();
+        b.external_id = "two".into();
+        b.slug = "second".into();
+        let mut c = listing(board, "three");
+        c.skills.push("JavaScript".into());
+        store.save_positions(board, "", true, 2, page(vec![a, b]))?;
+        store.save_positions(board, "", false, 1, page(vec![c]))?;
+        let mut q = PositionQuery {
+            limit: 1,
+            skill: "java".into(),
+            ..Default::default()
+        };
+        let found = store.positions(&q)?;
+        assert_eq!(found.total, 2);
+        assert_eq!(found.groups.len(), 1);
+        q.work_mode = Some(WorkMode::Remote);
+        assert_eq!(store.positions(&q)?.syncs[0].page, 2);
+        for (city, company, level) in [("Poznan", "", ""), ("", "Other", ""), ("", "", "junior")] {
+            q.city = city.into();
+            q.company = company.into();
+            q.seniority = level.into();
+            assert_eq!(store.positions(&q)?.total, 0);
+        }
+        q.seniority.clear();
+        q.salary_only = true;
+        assert_eq!(store.positions(&q)?.total, 0);
+        q.salary_only = false;
+        q.work_mode = Some(WorkMode::Hybrid);
+        assert_eq!(store.positions(&q)?.total, 0);
+        Ok(())
     }
 
     #[test]

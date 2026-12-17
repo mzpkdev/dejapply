@@ -21,6 +21,14 @@ searches and **Refresh** fetch up to three pages per board starting at page one.
 **Load more from boards** continues from each board’s saved page in batches of
 up to three, even after restarting the app. Each page is saved as it arrives.
 
+Open **Filters** to narrow saved results by city, company, exact skill, seniority,
+work mode, contract or disclosed salary. City and company accept partial names
+and ignore Polish accents. **Reaches (PLN)** matches a salary range whose upper
+bound reaches the amount for the chosen pay period. For open-ended offers it uses
+the advertised starting amount. Contract and pay filters rely on the salary data
+the board provides. A single listing must match all filters, even when several
+sources share a row. **Clear filters** keeps the keyword, source and view.
+
 Choose **All sources** to search the six boards concurrently, or select a board to
 search it alone. Expand the source count to see the last update and page for each board.
 Each source stops independently when it runs out of pages or repeats a page.

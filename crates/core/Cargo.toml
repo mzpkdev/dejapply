@@ -13,7 +13,7 @@ directories.workspace = true
 jiff.workspace = true
 minijinja.workspace = true
 lopdf = { version = "0.38", default-features = false }
-rusqlite.workspace = true
+rusqlite = { workspace = true, features = ["functions"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

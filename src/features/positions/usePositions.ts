@@ -1,4 +1,10 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { JobBoard } from "../../bindings/JobBoard.ts";
@@ -59,7 +65,10 @@ function useBoard(board: JobBoard, query: PositionQuery) {
   return {
     board,
     pending,
-    error: variables?.keyword === query.keyword && variables.remote === query.remote ? error : null,
+    error:
+      variables?.keyword === query.keyword && variables.remote === (query.workMode === "remote")
+        ? error
+        : null,
     retry: () => variables && mutate({ ...variables, background: false }),
     mutate,
   };
@@ -67,18 +76,12 @@ function useBoard(board: JobBoard, query: PositionQuery) {
 
 export function usePositions(query: PositionQuery) {
   const client = useQueryClient();
+  const { limit, ...filters } = query;
+  const filterKey = hashKey([filters]);
   const results = useQuery({
-    queryKey: ["positions", query.keyword, query.board, query.remote, query.view, query.limit],
-    placeholderData: (previous, previousQuery) => {
-      const key = previousQuery?.queryKey;
-      return key &&
-        key[1] === query.keyword &&
-        key[2] === query.board &&
-        key[3] === query.remote &&
-        key[4] === query.view
-        ? previous
-        : undefined;
-    },
+    queryKey: ["positions", filterKey, limit],
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === filterKey ? previous : undefined,
     queryFn: () => commands.listPositions(query),
     networkMode: "always",
     retry: false,
@@ -99,7 +102,12 @@ export function usePositions(query: PositionQuery) {
         ...b,
         sync,
         fetch: (page = 1) =>
-          b.mutate({ keyword: query.keyword, remote: query.remote, page, background: false }),
+          b.mutate({
+            keyword: query.keyword,
+            remote: query.workMode === "remote",
+            page,
+            background: false,
+          }),
       };
     });
 

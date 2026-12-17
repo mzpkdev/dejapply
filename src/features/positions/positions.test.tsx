@@ -110,11 +110,46 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     await act(async () => pending.resolve());
     sync.mockClear();
     expect(host.textContent).toContain("No Fluff Jobs · Page 2");
+    await click("Filters");
+    const enter = async (placeholder: string, value: string) => {
+      const field = host.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          value,
+        );
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await enter("Any city", "Gdansk");
+    await enter("Any company", "Acme");
+    await enter("e.g. TypeScript", "TypeScript");
+    await enter("Any", "15000");
+    await act(async () => vi.advanceTimersByTimeAsync(180));
+    expect(local.mock.lastCall?.[0]).toMatchObject({
+      city: "Gdansk",
+      company: "Acme",
+      skill: "TypeScript",
+      minimumPln: 15000,
+      payPeriod: "month",
+    });
+    await click("Filters (4)");
+    expect(host.textContent).toContain("Gdansk · Acme · TypeScript");
+    await click("Clear filters");
+    await act(async () => vi.advanceTimersByTimeAsync(180));
+    expect(local.mock.lastCall?.[0]).toMatchObject({
+      city: "",
+      company: "",
+      skill: "",
+      minimumPln: null,
+      limit: 60,
+    });
+    expect(sync).not.toHaveBeenCalled();
     await click("Load more from boards");
     expect(sync).toHaveBeenCalledWith(role.board, "", false, 3, false);
     expect(sync).toHaveBeenCalledTimes(1);
     await act(async () => host.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
-    expect(local.mock.lastCall?.[0].remote).toBe(true);
+    expect(local.mock.lastCall?.[0].workMode).toBe("remote");
     await act(async () => client.invalidateQueries());
     expect(sync).toHaveBeenCalledTimes(1);
     await click("Search boards");

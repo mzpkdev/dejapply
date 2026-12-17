@@ -1,10 +1,16 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import type { JobBoard } from "../bindings/JobBoard.ts";
 import type { Position } from "../bindings/Position.ts";
 import type { PositionGroup } from "../bindings/PositionGroup.ts";
 import type { PositionView } from "../bindings/PositionView.ts";
+import {
+  activeFilters,
+  initialFilters,
+  PositionFilters,
+  type Filters,
+} from "../features/positions/PositionFilters.tsx";
 import { boardNames, usePositions } from "../features/positions/usePositions.ts";
 import { commands } from "../lib/commands.ts";
 import { formatSalary, workModeLabels } from "../lib/format.ts";
@@ -30,18 +36,18 @@ function openPosting(position: Position) {
     );
 }
 
-function PositionRow({
+const PositionRow = memo(function PositionRow({
   group,
-  board: selectedBoard,
+  showCity,
   isNew,
   onDismiss,
 }: {
   group: PositionGroup;
-  board: JobBoard | null;
+  showCity: boolean;
   isNew: boolean;
-  onDismiss: () => void;
+  onDismiss: ReturnType<typeof usePositions>["dismiss"]["mutate"];
 }) {
-  const p = group.listings.find((item) => item.board === selectedBoard) ?? group.listings[0]!;
+  const p = group.listings[0]!;
   const paid = group.listings.flatMap(({ salary, board }) =>
     salary ? [{ ...formatSalary(salary), board }] : [],
   );
@@ -104,7 +110,7 @@ function PositionRow({
       </td>
       <td className="py-3 pr-3">
         {mode || city || "—"}
-        {mode && city && p.workMode !== "remote" && (
+        {mode && city && (showCity || p.workMode !== "remote") && (
           <div className="mt-0.5 text-xs text-zinc-500" title={p.cities.join(", ")}>
             {city}
             {p.cities.length > 1 && ` +${p.cities.length - 1}`}
@@ -169,7 +175,7 @@ function PositionRow({
           size="xs"
           variant="ghost"
           className="ml-auto block"
-          onClick={onDismiss}
+          onClick={() => onDismiss({ id: group.id, dismissed: !group.dismissed })}
           aria-label={`${action} ${p.title} at ${p.company}`}
           title={earlier ? "Hide this row. Restore it from Dismissed." : undefined}
         >
@@ -178,7 +184,7 @@ function PositionRow({
       </td>
     </tr>
   );
-}
+});
 
 const views = {
   available: "Available",
@@ -264,11 +270,29 @@ const pageSize = 60;
 function Positions() {
   const [draft, setDraft] = useState("");
   const keyword = useDebounced(draft.trim(), 180);
-  const [remote, setRemote] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [filters, setFilters] = useState(initialFilters);
+  const active = activeFilters(filters);
+  const remote = filters.workMode === "remote";
   const [board, setBoard] = useState<JobBoard | null>(null);
   const [view, setView] = useState<PositionView>("available");
   const [limit, setLimit] = useState(pageSize);
-  const { boards, results, dismiss } = usePositions({ keyword, remote, board, view, limit });
+  const update = (patch: Partial<Filters>) => {
+    setFilters((current) => ({ ...current, ...patch }));
+    setLimit(pageSize);
+  };
+  const city = useDebounced(filters.city.trim(), 180);
+  const { boards, results, dismiss } = usePositions({
+    ...filters,
+    keyword,
+    board,
+    view,
+    limit,
+    city,
+    company: useDebounced(filters.company.trim(), 180),
+    skill: useDebounced(filters.skill.trim(), 180),
+    minimumPln: useDebounced(filters.minimumPln, 180),
+  });
   const rows = results.data?.groups ?? [];
   const total = results.data?.total ?? 0;
   const busy = boards.some((b) => b.pending);
@@ -284,7 +308,7 @@ function Positions() {
   const clear = () => {
     setDraft("");
     setBoard(null);
-    setRemote(false);
+    setFilters(initialFilters);
     setView("available");
     setLimit(pageSize);
   };
@@ -342,10 +366,7 @@ function Positions() {
               type="checkbox"
               className="size-3.5 accent-accent"
               checked={remote}
-              onChange={(event) => {
-                setLimit(pageSize);
-                setRemote(event.target.checked);
-              }}
+              onChange={(event) => update({ workMode: event.target.checked ? "remote" : null })}
             />
             Remote only
           </label>
@@ -364,13 +385,35 @@ function Positions() {
         </div>
       </div>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 pt-3 text-xs text-zinc-500">
-        <output>
-          {results.isPending
-            ? "Reading saved positions…"
-            : `${total} position${total === 1 ? "" : "s"}`}
-        </output>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
+          <Button
+            size="xs"
+            variant="primary"
+            className="text-sm"
+            aria-expanded={expanded}
+            aria-controls={expanded ? "position-filters" : undefined}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <Icon name="filters" className="mr-1" /> Filters
+            {active.length > 0 && ` (${active.length})`}
+          </Button>
+          <output>
+            {results.isPending
+              ? "Reading saved positions…"
+              : `${total} position${total === 1 ? "" : "s"}`}
+          </output>
+          {!!active.length && (
+            <Button variant="link" size="xs" onClick={() => update(initialFilters)}>
+              Clear filters
+            </Button>
+          )}
+          {!expanded && !!active.length && (
+            <span className="min-w-0 break-words text-zinc-700">{active.join(" · ")}</span>
+          )}
+        </div>
         <SourceStatus boards={boards} />
       </div>
+      {expanded && <PositionFilters filters={filters} update={update} />}
       {boards.map(
         (b) =>
           b.error && (
@@ -391,7 +434,7 @@ function Positions() {
           {!busy && (draft.trim() || remote) && (
             <p>Use Search boards to find more listings online.</p>
           )}
-          {(draft || remote || board || view !== "available") && (
+          {(draft || active.length > 0 || board || view !== "available") && (
             <Button variant="link" onClick={clear}>
               Clear search and filters
             </Button>
@@ -416,8 +459,8 @@ function Positions() {
                 key={group.id}
                 group={group}
                 isNew={results.dataUpdatedAt - Date.parse(group.firstSeen) < 86_400_000}
-                board={board}
-                onDismiss={() => dismiss.mutate({ id: group.id, dismissed: !group.dismissed })}
+                showCity={Boolean(city)}
+                onDismiss={dismiss.mutate}
               />
             ))}
           </tbody>
