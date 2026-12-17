@@ -1,0 +1,28 @@
+[package]
+name = "hopesndreams-core"
+description = "Storage and domain logic shared by the desktop app and the MCP server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+directories.workspace = true
+jiff.workspace = true
+minijinja.workspace = true
+rusqlite.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+ts-rs.workspace = true
+tungstenite.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

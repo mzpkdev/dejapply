@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/mcp", "src-tauri"]
+# `cargo build`/`cargo test` skip the Tauri app; build it with `pnpm tauri build`.
+default-members = ["crates/core", "crates/mcp"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[workspace.dependencies]
+base64 = "0.22"
+hopesndreams-core = { path = "crates/core" }
+directories = "6"
+jiff = "1.1"
+minijinja = { version = "3.1", features = ["serde"] }
+rmcp = { version = "3.15", default-features = false, features = [
+  "base64",
+  "macros",
+  "server",
+  "transport-io",
+] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+schemars = "1.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+tauri = "2.13"
+tauri-build = "2.8"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-log = "2"
+log = "0.4"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"] }
+ts-rs = "12"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+url = "2.5"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

@@ -1,0 +1,9 @@
+[env]
+# ts-rs writes TypeScript bindings for Rust types here when `pnpm bindings` runs.
+TS_RS_EXPORT_DIR = { value = "src/bindings", relative = true }
+TS_RS_IMPORT_EXTENSION = "ts"
+TS_RS_LARGE_INT = "number"
+
+# Linking GTK/WebKitGTK needs the system pkg-config: a Homebrew one earlier on PATH
+# doesn't search /usr/lib/*/pkgconfig. Set PKG_CONFIG yourself to override.
+PKG_CONFIG = "/usr/bin/pkg-config"

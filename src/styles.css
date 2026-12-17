@@ -1,0 +1,113 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-serif: Gelasio, Georgia, serif;
+  --color-paper: #faf9f5;
+  --color-surface: #fff;
+  --color-accent: #1b6658;
+  --color-action: #20685b;
+  --color-skyline: #fff0d6;
+  --color-zinc-50: #f5f6f2;
+  --color-zinc-100: #eaf0eb;
+  --color-zinc-200: #dce2dc;
+  --color-zinc-300: #c7d0ca;
+  --color-zinc-400: #687871;
+  --color-zinc-500: #5c6e68;
+  --color-zinc-600: #475b54;
+  --color-zinc-700: #384d46;
+  --color-zinc-800: #243f37;
+  --color-zinc-900: #17352f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-paper: #101c1d;
+    --color-surface: #182829;
+    --color-accent: #85d8ba;
+    --color-action: #237566;
+    --color-skyline: #25354b;
+    --color-zinc-50: #203233;
+    --color-zinc-100: #273f3e;
+    --color-zinc-200: #334948;
+    --color-zinc-300: #48605c;
+    --color-zinc-400: #9cafa9;
+    --color-zinc-500: #aec1bb;
+    --color-zinc-600: #c1d3cb;
+    --color-zinc-700: #d2e0db;
+    --color-zinc-800: #e1eee7;
+    --color-zinc-900: #f4f4e9;
+    --color-sky-50: #16384a;
+    --color-sky-700: #96d9ff;
+    --color-violet-50: #382f52;
+    --color-violet-700: #ccb8ff;
+    --color-amber-50: #473722;
+    --color-amber-700: #ffd180;
+    --color-amber-800: #ffd994;
+    --color-emerald-50: #164235;
+    --color-emerald-700: #82eac0;
+    --color-rose-50: #462933;
+    --color-rose-700: #ffb1c2;
+    --color-red-600: #ffafac;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-zinc-900 antialiased;
+  }
+  main {
+    overflow-wrap: anywhere;
+  }
+  html {
+    scroll-padding-top: 5rem;
+  }
+  button:enabled {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-zinc-400);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button,
+    a,
+    input,
+    textarea,
+    tr,
+    [data-scope="segment-group"] {
+      transition:
+        background-color 140ms,
+        color 140ms,
+        border-color 140ms,
+        box-shadow 140ms;
+    }
+    button:enabled:active {
+      transform: translateY(1px);
+    }
+  }
+}
+
+@utility panel {
+  border-radius: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-zinc-200);
+  box-shadow: 0 2px 4px #163a3005;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-scope="dialog"][data-part="content"][data-state="open"] {
+    animation: arrive 210ms ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}

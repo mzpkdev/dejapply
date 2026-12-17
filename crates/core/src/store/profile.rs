@@ -1,0 +1,448 @@
+use rusqlite::{OptionalExtension, TransactionBehavior};
+
+use super::Store;
+use crate::time::{now, optional_year_month, year_month};
+use crate::{
+    Basics, BasicsPatch, Certification, Education, Error, Experience, Highlight, LanguageSkill,
+    Link, Profile, ProfileItem, ProfileSection, Project, Result, Skill,
+};
+
+impl Store {
+    pub fn profile(&self) -> Result<Profile> {
+        let data: Option<String> = self
+            .conn
+            .query_row("SELECT data FROM profile WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        Ok(data
+            .map(|d| serde_json::from_str(&d))
+            .transpose()?
+            .unwrap_or_default())
+    }
+
+    pub fn update_profile_basics(&mut self, basics: Basics) -> Result<Profile> {
+        self.edit_profile(|profile| {
+            profile.basics = clean_basics(basics);
+            Ok(profile.clone())
+        })
+    }
+
+    /// Changes only the basics fields given.
+    pub fn patch_profile_basics(&mut self, patch: BasicsPatch) -> Result<Profile> {
+        self.edit_profile(|profile| {
+            let mut basics = profile.basics.clone();
+            patch.apply(&mut basics);
+            profile.basics = clean_basics(basics);
+            Ok(profile.clone())
+        })
+    }
+
+    /// Adds the item when its id is 0, else replaces the item with that id. Returns it with
+    /// its id.
+    pub fn save_profile_item(&mut self, item: ProfileItem) -> Result<ProfileItem> {
+        self.edit_profile(|p| {
+            Ok(match item {
+                ProfileItem::Experience(e) => {
+                    ProfileItem::Experience(upsert(&mut p.experience, clean_experience(e)?)?)
+                }
+                ProfileItem::Skill(s) => {
+                    ProfileItem::Skill(upsert(&mut p.skills, clean_skill(s)?)?)
+                }
+                ProfileItem::Education(e) => {
+                    ProfileItem::Education(upsert(&mut p.education, clean_education(e)?)?)
+                }
+                ProfileItem::Certification(c) => ProfileItem::Certification(upsert(
+                    &mut p.certifications,
+                    clean_certification(c)?,
+                )?),
+                ProfileItem::Language(l) => {
+                    ProfileItem::Language(upsert(&mut p.languages, clean_language(l)?)?)
+                }
+                ProfileItem::Project(pr) => {
+                    ProfileItem::Project(upsert(&mut p.projects, clean_project(pr)?)?)
+                }
+            })
+        })
+    }
+
+    pub fn delete_profile_item(&mut self, section: ProfileSection, id: i64) -> Result<()> {
+        self.edit_profile(|p| on_section!(p, section, remove(id)))
+    }
+
+    /// Moves an item to position `to` (0-based) within its list.
+    pub fn move_profile_item(&mut self, section: ProfileSection, id: i64, to: usize) -> Result<()> {
+        self.edit_profile(|p| on_section!(p, section, reorder(id, to)))
+    }
+
+    /// Reads, changes and writes the profile in one write transaction, so the app and the
+    /// MCP server never overwrite each other's edits.
+    fn edit_profile<T>(&mut self, edit: impl FnOnce(&mut Profile) -> Result<T>) -> Result<T> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let data: Option<String> = tx
+            .query_row("SELECT data FROM profile WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        let mut profile: Profile = data
+            .map(|d| serde_json::from_str(&d))
+            .transpose()?
+            .unwrap_or_default();
+        let result = edit(&mut profile)?;
+        tx.execute(
+            "INSERT INTO profile (id, data, updated_at) VALUES (1, ?1, ?2)
+             ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+            (serde_json::to_string(&profile)?, now()),
+        )?;
+        tx.commit()?;
+        Ok(result)
+    }
+}
+
+/// Runs a generic list operation on the list a section names.
+macro_rules! on_section {
+    ($profile:expr, $section:expr, $op:ident ( $($arg:expr),* )) => {
+        match $section {
+            ProfileSection::Experience => $op(&mut $profile.experience, $($arg),*),
+            ProfileSection::Skill => $op(&mut $profile.skills, $($arg),*),
+            ProfileSection::Education => $op(&mut $profile.education, $($arg),*),
+            ProfileSection::Certification => $op(&mut $profile.certifications, $($arg),*),
+            ProfileSection::Language => $op(&mut $profile.languages, $($arg),*),
+            ProfileSection::Project => $op(&mut $profile.projects, $($arg),*),
+        }
+    };
+}
+use on_section;
+
+trait Item: Clone {
+    const WHAT: &'static str;
+    fn id(&self) -> i64;
+    fn set_id(&mut self, id: i64);
+}
+
+macro_rules! item {
+    ($($ty:ty => $what:literal),+ $(,)?) => {$(
+        impl Item for $ty {
+            const WHAT: &'static str = $what;
+            fn id(&self) -> i64 { self.id }
+            fn set_id(&mut self, id: i64) { self.id = id; }
+        }
+    )+};
+}
+item! {
+    Experience => "experience",
+    Skill => "skill",
+    Education => "education",
+    Certification => "certification",
+    LanguageSkill => "language",
+    Project => "project",
+}
+
+fn upsert<T: Item>(list: &mut Vec<T>, mut item: T) -> Result<T> {
+    if item.id() == 0 {
+        item.set_id(list.iter().map(Item::id).max().unwrap_or(0) + 1);
+        list.push(item.clone());
+    } else {
+        let id = item.id();
+        let slot = list
+            .iter_mut()
+            .find(|i| i.id() == id)
+            .ok_or(Error::NotFound { what: T::WHAT, id })?;
+        *slot = item.clone();
+    }
+    Ok(item)
+}
+
+fn position<T: Item>(list: &[T], id: i64) -> Result<usize> {
+    list.iter()
+        .position(|i| i.id() == id)
+        .ok_or(Error::NotFound { what: T::WHAT, id })
+}
+
+fn remove<T: Item>(list: &mut Vec<T>, id: i64) -> Result<()> {
+    let index = position(list, id)?;
+    list.remove(index);
+    Ok(())
+}
+
+fn reorder<T: Item>(list: &mut Vec<T>, id: i64, to: usize) -> Result<()> {
+    let index = position(list, id)?;
+    let item = list.remove(index);
+    list.insert(to.min(list.len()), item);
+    Ok(())
+}
+
+fn text(value: String) -> String {
+    value.trim().to_owned()
+}
+
+fn opt(value: Option<String>) -> Option<String> {
+    value.map(text).filter(|v| !v.is_empty())
+}
+
+fn required(value: String, field: &str) -> Result<String> {
+    let value = text(value);
+    if value.is_empty() {
+        Err(Error::invalid(format!("{field} is required")))
+    } else {
+        Ok(value)
+    }
+}
+
+/// Trimmed, without blanks or repeats, in the given order.
+fn list(values: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for value in values.into_iter().map(text) {
+        if !value.is_empty() && !out.iter().any(|v| v.eq_ignore_ascii_case(&value)) {
+            out.push(value);
+        }
+    }
+    out
+}
+
+fn highlights(values: Vec<Highlight>) -> Vec<Highlight> {
+    values
+        .into_iter()
+        .map(|h| Highlight {
+            bullet: text(h.bullet),
+            details: text(h.details),
+        })
+        .filter(|h| !h.bullet.is_empty() || !h.details.is_empty())
+        .collect()
+}
+
+fn clean_basics(b: Basics) -> Basics {
+    Basics {
+        name: text(b.name),
+        headline: text(b.headline),
+        email: text(b.email),
+        phone: text(b.phone),
+        location: text(b.location),
+        links: b
+            .links
+            .into_iter()
+            .map(|l| Link {
+                label: text(l.label),
+                url: text(l.url),
+            })
+            .filter(|l| !l.url.is_empty())
+            .collect(),
+        summary: text(b.summary),
+        notes: text(b.notes),
+    }
+}
+
+fn clean_experience(e: Experience) -> Result<Experience> {
+    Ok(Experience {
+        id: e.id,
+        company: required(e.company, "company")?,
+        title: required(e.title, "title")?,
+        location: text(e.location),
+        work_mode: e.work_mode,
+        contract: e.contract,
+        start: year_month(&e.start, "start")?,
+        end: optional_year_month(e.end, "end")?,
+        summary: text(e.summary),
+        details: text(e.details),
+        highlights: highlights(e.highlights),
+        technologies: list(e.technologies),
+    })
+}
+
+fn clean_skill(s: Skill) -> Result<Skill> {
+    let last_used = opt(s.last_used);
+    if let Some(year) = &last_used
+        && !(year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(Error::invalid(format!(
+            "lastUsed must be a year, YYYY, got {year:?}"
+        )));
+    }
+    Ok(Skill {
+        id: s.id,
+        name: required(s.name, "name")?,
+        category: text(s.category),
+        level: s.level,
+        years: s.years,
+        last_used,
+        notes: text(s.notes),
+    })
+}
+
+fn clean_education(e: Education) -> Result<Education> {
+    Ok(Education {
+        id: e.id,
+        institution: required(e.institution, "institution")?,
+        degree: text(e.degree),
+        field: text(e.field),
+        start: optional_year_month(e.start, "start")?,
+        end: optional_year_month(e.end, "end")?,
+        details: text(e.details),
+    })
+}
+
+fn clean_certification(c: Certification) -> Result<Certification> {
+    Ok(Certification {
+        id: c.id,
+        name: required(c.name, "name")?,
+        issuer: text(c.issuer),
+        issued: optional_year_month(c.issued, "issued")?,
+        url: opt(c.url),
+        details: text(c.details),
+    })
+}
+
+fn clean_language(l: LanguageSkill) -> Result<LanguageSkill> {
+    Ok(LanguageSkill {
+        id: l.id,
+        language: required(l.language, "language")?,
+        level: text(l.level),
+    })
+}
+
+fn clean_project(p: Project) -> Result<Project> {
+    Ok(Project {
+        id: p.id,
+        name: required(p.name, "name")?,
+        role: text(p.role),
+        url: opt(p.url),
+        start: optional_year_month(p.start, "start")?,
+        end: optional_year_month(p.end, "end")?,
+        summary: text(p.summary),
+        details: text(p.details),
+        highlights: highlights(p.highlights),
+        technologies: list(p.technologies),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::temp_store;
+    use super::*;
+
+    fn job(company: &str) -> ProfileItem {
+        ProfileItem::Experience(Experience {
+            company: company.into(),
+            title: "Engineer".into(),
+            start: "2021-03".into(),
+            highlights: vec![
+                Highlight {
+                    bullet: " Shipped X ".into(),
+                    details: "Long story".into(),
+                },
+                Highlight::default(),
+            ],
+            technologies: vec!["Rust".into(), " rust".into(), "".into(), "Go".into()],
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn items_get_ids_and_are_cleaned() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let ProfileItem::Experience(first) = store.save_profile_item(job("Acme"))? else {
+            panic!()
+        };
+        let ProfileItem::Experience(second) = store.save_profile_item(job("Globex"))? else {
+            panic!()
+        };
+        assert_eq!((first.id, second.id), (1, 2));
+        assert_eq!(first.highlights.len(), 1);
+        assert_eq!(first.highlights[0].bullet, "Shipped X");
+        assert_eq!(first.technologies, ["Rust", "Go"]);
+
+        let renamed = Experience {
+            title: "Staff Engineer".into(),
+            ..first
+        };
+        store.save_profile_item(ProfileItem::Experience(renamed))?;
+        let profile = store.profile()?;
+        assert_eq!(profile.experience[0].title, "Staff Engineer");
+        assert_eq!(profile.experience.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn reorder_and_delete() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        for company in ["A", "B", "C"] {
+            store.save_profile_item(job(company))?;
+        }
+        store.move_profile_item(ProfileSection::Experience, 3, 0)?;
+        store.delete_profile_item(ProfileSection::Experience, 1)?;
+        let order: Vec<_> = store
+            .profile()?
+            .experience
+            .into_iter()
+            .map(|e| e.company)
+            .collect();
+        assert_eq!(order, ["C", "B"]);
+        assert!(matches!(
+            store.delete_profile_item(ProfileSection::Skill, 9),
+            Err(Error::NotFound { what: "skill", .. })
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn validation() {
+        let (_dir, mut store) = temp_store();
+        let bad_date = ProfileItem::Experience(Experience {
+            company: "A".into(),
+            title: "B".into(),
+            start: "March 2021".into(),
+            ..Default::default()
+        });
+        assert!(matches!(
+            store.save_profile_item(bad_date),
+            Err(Error::Invalid(_))
+        ));
+        let no_name = ProfileItem::Skill(Skill::default());
+        assert!(matches!(
+            store.save_profile_item(no_name),
+            Err(Error::Invalid(_))
+        ));
+        let missing = ProfileItem::Skill(Skill {
+            id: 7,
+            name: "Rust".into(),
+            ..Default::default()
+        });
+        assert!(matches!(
+            store.save_profile_item(missing),
+            Err(Error::NotFound { .. })
+        ));
+    }
+
+    #[test]
+    fn basics_round_trip() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        assert_eq!(store.profile()?, Profile::default());
+        store.update_profile_basics(Basics {
+            name: " Alex ".into(),
+            links: vec![
+                Link {
+                    label: "GitHub".into(),
+                    url: "https://github.com/a".into(),
+                },
+                Link::default(),
+            ],
+            ..Default::default()
+        })?;
+        let basics = store.profile()?.basics;
+        assert_eq!(basics.name, "Alex");
+        assert_eq!(basics.links.len(), 1);
+
+        let patch = BasicsPatch {
+            headline: Some("Engineer".into()),
+            ..Default::default()
+        };
+        let basics = store.patch_profile_basics(patch)?.basics;
+        assert_eq!(
+            (basics.name.as_str(), basics.headline.as_str()),
+            ("Alex", "Engineer")
+        );
+        Ok(())
+    }
+}

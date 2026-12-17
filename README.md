@@ -1,0 +1,111 @@
+# hopesndreams
+
+A local desktop app that records the job applications you've sent: the posting as it was, the
+resume you sent, and what happened since. It's for checking whether you already applied somewhere
+before applying again.
+
+New applications come in only through the MCP server, usually from an AI assistant. The desktop
+app is for browsing them; the only thing you can edit there is an application's timeline.
+
+It also keeps your **profile**, the detailed source of truth about you: contact details, every
+job with its achievements, projects, skills, education, certifications and languages. Each
+entry can carry private details and notes that are never printed; they give an assistant the
+context to tailor well. **Resumes** are tailored copies of the profile, edited per job in the
+app or over MCP and exported to PDF with an HTML + CSS template.
+
+## Architecture
+
+```
+crates/core/     Rust: SQLite storage, migrations, domain logic. Shared by both binaries.
+crates/mcp/      Rust: MCP server over stdio (`hopesndreams-mcp`), started by the MCP client.
+src-tauri/       Rust: Tauri 2 desktop app, exposes commands to the UI.
+src/             React UI: TanStack Router (file-based, src/routes) + TanStack Query, Tailwind.
+src/bindings/    TypeScript types generated from Rust structs by ts-rs (`pnpm bindings`).
+```
+
+Both binaries open the same database in WAL mode, so the app can stay open while the MCP server
+writes. Data lives in `~/.local/share/hopesndreams/`: `tracker.db`, `resumes/` (every resume file
+sent or exported, stored once per content) and `templates/` (your own resume templates). Set
+`HOPESNDREAMS_DATA_DIR` to use another folder, for example a scratch one while developing.
+
+## Resumes and PDF export
+
+A new resume starts as a copy of everything printable in the profile. Trim, reorder and reword
+it for the job. The built-in `classic` template uses one ATS-friendly column.
+
+Templates use [minijinja](https://docs.rs/minijinja) HTML and a stylesheet. Your own go in
+`templates/<name>/template.html` and `style.css` under the data folder, or are saved with the
+`save_template` MCP tool. A template gets the content as `resume` (see
+`src/bindings/ResumeContent.ts`), the stylesheet as `css`, and the filters `month`
+(`"2024-03"` → `Mar 2024`) and `daterange(end)` (`Mar 2021 – Present`).
+
+PDFs are printed by a headless Chromium-based browser over the DevTools protocol: Chromium,
+Chrome, Brave or Edge, whichever is found first on `PATH` (set `HOPESNDREAMS_BROWSER` to pick
+one). The HTML and PDF travel over a local websocket, so sandboxed browsers such as Flatpak
+Chrome work too. Exporting unchanged content again reuses the earlier PDF.
+
+## Setup
+
+Tauri on Linux needs the WebKitGTK development packages:
+
+```sh
+sudo apt install libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+pnpm install
+```
+
+## Scripts
+
+```sh
+pnpm dev            # desktop app with hot reload (Vite + Tauri), nothing installed
+pnpm app:install    # build and install the app and MCP server for your user (no sudo)
+pnpm build          # bundle the desktop app as a .deb under target/release/bundle/deb
+pnpm mcp:build      # build the MCP server into target/release/hopesndreams-mcp
+pnpm mcp:install    # install it to ~/.cargo/bin (rerun after changing the server)
+pnpm bindings       # regenerate src/bindings after changing a Rust type that derives TS
+pnpm check          # typecheck, lint (oxlint + clippy), format check, tests (Vitest + cargo)
+cargo test -p hopesndreams-core -- --ignored pdf   # print both templates with a real browser
+pnpm format         # oxfmt + cargo fmt
+```
+
+## Installing
+
+```sh
+pnpm app:install
+claude mcp add --scope user hopesndreams -- "$HOME/.cargo/bin/hopesndreams-mcp"   # once
+```
+
+`app:install` puts the app in `~/.local/bin` with an app menu entry and the MCP server in
+`~/.cargo/bin`. Rerun it after changes: it updates both together, so they always agree on the
+database schema, and it never touches your data. Close and reopen the app to get the new
+version; Claude sessions pick up the new MCP server when they restart.
+
+## MCP tools
+
+| Tool                                                                                                    | What it does                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `check_applied`                                                                                         | Finds earlier applications by posting URL, job board id, company (legal forms like "sp. z o.o." ignored) and similar titles.                     |
+| `record_application`                                                                                    | Saves the posting, salary ranges, cover letter, form answers and a copy of the resume. Refuses likely duplicates unless `allowDuplicate` is set. |
+| `add_timeline_event`                                                                                    | Adds a status change and/or note.                                                                                                                |
+| `search_applications`                                                                                   | Full-text search over company, agency, title, location and posting text, with a status filter.                                                   |
+| `get_application`                                                                                       | Everything recorded about one application.                                                                                                       |
+| `get_profile`, `update_profile_basics`, `save_profile_item`, `delete_profile_item`, `move_profile_item` | Read and edit the profile. Basics take partial updates; items are added with id 0 and replaced whole.                                            |
+| `list_resumes`, `get_resume`, `create_resume`, `update_resume`, `delete_resume`                         | Tailored resumes. `create_resume` without content copies the profile.                                                                            |
+| `export_resume_pdf`                                                                                     | Prints a resume to PDF, stores it, and optionally copies it to `copyTo`. `record_application` takes `resumeId` to export and record in one step. |
+| `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
+
+The server's instructions tell the assistant to check before applying, record after, and
+tailor resumes only from facts in the profile.
+
+## Duplicate detection
+
+An earlier application is a _likely duplicate_, and blocks `record_application`, when it has the
+same posting URL (tracking parameters stripped) or the same job board id, or when the same or a
+similar company, or the same agency, posted a similar title. Titles are compared without
+seniority words and with synonyms folded (engineer = developer). A match on company alone is
+reported but doesn't block, so other roles at the same company stay visible.
+
+## Database migrations
+
+The schema is in `crates/core/migrations/`. To change it, add a new SQL file there and append it
+to `MIGRATIONS` in `crates/core/src/migrations.rs`; never edit a migration that has already run.
+Both binaries apply pending migrations when they open the database.

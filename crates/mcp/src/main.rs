@@ -1,0 +1,481 @@
+//! MCP server over stdio. MCP clients (Claude Code, Claude Desktop) start this binary
+//! themselves. stdout carries the protocol, so diagnostics go to stderr only.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use std::path::{Path, PathBuf};
+
+use hopesndreams_core::{
+    AppInfo, Application, ApplicationSummary, BasicsPatch, DataDir, DuplicateMatch, DuplicateQuery,
+    NewApplication, NewResume, NewTimelineEvent, Origin, Profile, ProfileItem, ProfileSection,
+    RecordOutcome, Resume, ResumeFile, ResumeSummary, ResumeUpdate, SearchQuery, Store, Template,
+    TemplateInfo, TimelineEvent,
+};
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
+use rmcp::transport::stdio;
+use rmcp::{Json, ServerHandler, ServiceExt, tool, tool_handler, tool_router};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+const INSTRUCTIONS: &str = "\
+Tracks the job applications the user has sent: the posting as it was, the resume sent, and \
+what happened since. Its main job is to stop the user applying twice to the same position.
+
+- Before the user applies anywhere, call check_applied with the company (or agency), title \
+and posting URL, and tell the user about any matches.
+- After the user applies, call record_application with everything known about the posting. \
+Put the full posting text in `description` as markdown, since postings get taken down. Pass \
+the resume that was sent as an absolute `resumePath`; a copy is kept.
+- record_application refuses likely duplicates and returns the matches. Only retry with \
+allowDuplicate: true when the user confirms it is a new application, e.g. reapplying later.
+- When a recruiter replies, an interview is set, or the user is rejected, call \
+add_timeline_event with the new status and a short note.
+- Dates are YYYY-MM-DD.
+
+It also holds the user's profile, the source of truth about them (get_profile), and resumes \
+built from it:
+- Tailor a resume only from facts in the profile. Never invent employers, dates, numbers, \
+skills or achievements. The private `details` and `notes` fields explain the facts behind \
+each bullet; use them to choose and reword what fits a posting, not to print verbatim.
+- To tailor: create_resume (it starts as a full copy of the profile), then update_resume with \
+the trimmed, reordered and reworded content, then export_resume_pdf. Pass `resumeId` to \
+record_application instead of `resumePath` to record exactly that version as sent.
+- When the user tells you new facts about their experience or skills, offer to save them to \
+the profile (save_profile_item, update_profile_basics).";
+
+#[derive(Clone)]
+struct Tracker {
+    store: Arc<Mutex<Store>>,
+    tool_router: ToolRouter<Self>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct RecordParams {
+    #[serde(flatten)]
+    application: NewApplication,
+    /// Save even when an earlier application looks like the same position. Only set this
+    /// after the user confirms it is a new application.
+    #[serde(default)]
+    allow_duplicate: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct TimelineParams {
+    application_id: i64,
+    #[serde(flatten)]
+    event: NewTimelineEvent,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct IdParams {
+    id: i64,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Matches {
+    /// Likely duplicates first.
+    matches: Vec<DuplicateMatch>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Applications {
+    applications: Vec<ApplicationSummary>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ItemParams {
+    /// The entry, tagged with its `section`. Use id 0 to add one. To change one, send the
+    /// whole entry as get_profile returned it with your changes: fields left out are cleared.
+    item: ProfileItem,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Item {
+    /// The saved entry, with its id.
+    item: ProfileItem,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SectionItemParams {
+    section: ProfileSection,
+    id: i64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct MoveParams {
+    section: ProfileSection,
+    id: i64,
+    /// New position in the list, 0 for first.
+    to: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Done {
+    ok: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Resumes {
+    /// Most recently changed first.
+    resumes: Vec<ResumeSummary>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct UpdateResumeParams {
+    id: i64,
+    #[serde(flatten)]
+    update: ResumeUpdate,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct ExportParams {
+    /// Resume id.
+    id: i64,
+    /// Also copy the PDF here: an absolute path to a .pdf file (replaced if it exists) or to
+    /// an existing folder.
+    #[serde(default)]
+    copy_to: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Exported {
+    /// The stored PDF; it is listed among the resume's exports.
+    file: ResumeFile,
+    /// Where the copy went, when copyTo was given.
+    copied_to: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Templates {
+    templates: Vec<TemplateInfo>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct NameParams {
+    name: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SaveTemplateParams {
+    /// Lowercase letters, digits and dashes. Built-in names can't be used.
+    name: String,
+    /// Jinja-style HTML (minijinja). The content is `resume` (same shape as a resume's
+    /// content) and the stylesheet `css`, to put in a <style> tag. Filters: `month`
+    /// ("2024-03" → "Mar 2024") and `daterange(end)` ("Mar 2021 – Present"). Use @page for
+    /// paper size and margins. Start from get_template("classic").
+    html: String,
+    css: String,
+}
+
+/// Where `copy_to` points: a folder (the file keeps its name) or a .pdf path.
+fn copy_target(copy_to: &str, file_name: &str) -> Result<PathBuf, String> {
+    let target = Path::new(copy_to);
+    if !target.is_absolute() {
+        return Err(format!("copyTo must be an absolute path, got {copy_to:?}"));
+    }
+    if target.is_dir() {
+        return Ok(target.join(file_name));
+    }
+    if target
+        .extension()
+        .is_none_or(|ext| !ext.eq_ignore_ascii_case("pdf"))
+    {
+        return Err(format!(
+            "copyTo must be a folder or end in .pdf, got {copy_to:?}"
+        ));
+    }
+    Ok(target.to_path_buf())
+}
+
+type ToolResult<T> = Result<Json<T>, String>;
+
+#[tool_router]
+impl Tracker {
+    fn new(store: Store) -> Self {
+        Self {
+            store: Arc::new(Mutex::new(store)),
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    fn store(&self) -> Result<MutexGuard<'_, Store>, String> {
+        self.store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_owned())
+    }
+
+    /// Runs a store operation, turning errors into tool errors the model can read.
+    fn with_store<T>(
+        &self,
+        f: impl FnOnce(&mut Store) -> hopesndreams_core::Result<T>,
+    ) -> ToolResult<T> {
+        f(&mut *self.store()?)
+            .map(Json)
+            .map_err(|err| err.to_string())
+    }
+
+    #[tool(
+        description = "Check whether the user already applied to a company or position. \
+        Matches on posting URL, job board posting id, company name (legal forms like \
+        'sp. z o.o.' ignored) and similar titles. Give at least a company, agency, URL, or \
+        source with external id."
+    )]
+    async fn check_applied(
+        &self,
+        Parameters(query): Parameters<DuplicateQuery>,
+    ) -> ToolResult<Matches> {
+        self.with_store(|store| {
+            store
+                .check_applied(&query)
+                .map(|matches| Matches { matches })
+        })
+    }
+
+    #[tool(
+        description = "Record a job application the user has sent, with the posting and the \
+        resume file. Refuses likely duplicates (returns recorded: false and the matches) unless \
+        allowDuplicate is true."
+    )]
+    async fn record_application(
+        &self,
+        Parameters(params): Parameters<RecordParams>,
+    ) -> ToolResult<RecordOutcome> {
+        self.with_store(|store| {
+            store.record_application(params.application, params.allow_duplicate, Origin::Mcp)
+        })
+    }
+
+    #[tool(
+        description = "Add a status change, a note, or both to an application's timeline, \
+        e.g. status 'interviewing' with a note about the interview date."
+    )]
+    async fn add_timeline_event(
+        &self,
+        Parameters(params): Parameters<TimelineParams>,
+    ) -> ToolResult<TimelineEvent> {
+        self.with_store(|store| {
+            store.add_timeline_event(params.application_id, params.event, Origin::Mcp)
+        })
+    }
+
+    #[tool(
+        description = "List applications, most recently applied first, optionally filtered \
+        by words (company, agency, title, location, posting text) and status."
+    )]
+    async fn search_applications(
+        &self,
+        Parameters(query): Parameters<SearchQuery>,
+    ) -> ToolResult<Applications> {
+        self.with_store(|store| {
+            store
+                .search(&query)
+                .map(|applications| Applications { applications })
+        })
+    }
+
+    #[tool(
+        description = "Get one application with everything recorded: posting text, salaries, \
+        cover letter, form answers, the resume sent and the full timeline."
+    )]
+    async fn get_application(
+        &self,
+        Parameters(IdParams { id }): Parameters<IdParams>,
+    ) -> ToolResult<Application> {
+        self.with_store(|store| store.application(id))
+    }
+
+    #[tool(
+        description = "Get the user's full profile: basics, experience with highlights, \
+        projects, skills, education, certifications and languages, including private details \
+        and notes. The source of truth for tailoring resumes."
+    )]
+    async fn get_profile(&self) -> ToolResult<Profile> {
+        self.with_store(|store| store.profile())
+    }
+
+    #[tool(
+        description = "Change the profile basics (name, headline, contact details, links, \
+        summary, private notes). Only the fields given change; links replaces the whole list."
+    )]
+    async fn update_profile_basics(
+        &self,
+        Parameters(patch): Parameters<BasicsPatch>,
+    ) -> ToolResult<Profile> {
+        self.with_store(|store| store.patch_profile_basics(patch))
+    }
+
+    #[tool(
+        description = "Add or replace one profile entry: experience, project, skill, \
+        education, certification or language. Dates are YYYY-MM or YYYY; leave `end` out for \
+        a current role. Highlights pair a printable `bullet` with private `details`."
+    )]
+    async fn save_profile_item(
+        &self,
+        Parameters(ItemParams { item }): Parameters<ItemParams>,
+    ) -> ToolResult<Item> {
+        self.with_store(|store| store.save_profile_item(item).map(|item| Item { item }))
+    }
+
+    #[tool(description = "Delete one profile entry. Confirm with the user first.")]
+    async fn delete_profile_item(
+        &self,
+        Parameters(SectionItemParams { section, id }): Parameters<SectionItemParams>,
+    ) -> ToolResult<Done> {
+        self.with_store(|store| {
+            store
+                .delete_profile_item(section, id)
+                .map(|()| Done { ok: true })
+        })
+    }
+
+    #[tool(
+        description = "Move a profile entry within its list. New resumes copy the profile \
+        in this order."
+    )]
+    async fn move_profile_item(
+        &self,
+        Parameters(MoveParams { section, id, to }): Parameters<MoveParams>,
+    ) -> ToolResult<Done> {
+        self.with_store(|store| {
+            store
+                .move_profile_item(section, id, to)
+                .map(|()| Done { ok: true })
+        })
+    }
+
+    #[tool(description = "List the resumes built in the tracker.")]
+    async fn list_resumes(&self) -> ToolResult<Resumes> {
+        self.with_store(|store| store.list_resumes().map(|resumes| Resumes { resumes }))
+    }
+
+    #[tool(description = "Get a resume: its content, template and the PDFs exported from it.")]
+    async fn get_resume(
+        &self,
+        Parameters(IdParams { id }): Parameters<IdParams>,
+    ) -> ToolResult<Resume> {
+        self.with_store(|store| store.resume(id))
+    }
+
+    #[tool(
+        description = "Create a resume. Without content it starts as a full copy of \
+        everything printable in the profile, to trim and reword with update_resume. Name it \
+        after its purpose, e.g. 'Acme — Senior Rust Developer'."
+    )]
+    async fn create_resume(&self, Parameters(resume): Parameters<NewResume>) -> ToolResult<Resume> {
+        self.with_store(|store| store.create_resume(resume))
+    }
+
+    #[tool(
+        description = "Change a resume's name, template or content. `content` replaces the \
+        whole content: send every section you want to keep, in print order."
+    )]
+    async fn update_resume(
+        &self,
+        Parameters(UpdateResumeParams { id, update }): Parameters<UpdateResumeParams>,
+    ) -> ToolResult<Resume> {
+        self.with_store(|store| store.update_resume(id, update))
+    }
+
+    #[tool(
+        description = "Delete a resume. PDFs already exported or sent stay. Confirm with the \
+        user first."
+    )]
+    async fn delete_resume(
+        &self,
+        Parameters(IdParams { id }): Parameters<IdParams>,
+    ) -> ToolResult<Done> {
+        self.with_store(|store| store.delete_resume(id).map(|()| Done { ok: true }))
+    }
+
+    #[tool(
+        description = "Export a resume to PDF (A4) with its template. The PDF is stored in \
+        the tracker; pass copyTo to also put a copy where the user wants it."
+    )]
+    async fn export_resume_pdf(
+        &self,
+        Parameters(ExportParams { id, copy_to }): Parameters<ExportParams>,
+    ) -> ToolResult<Exported> {
+        // Check the target before the slow export, so a bad path fails fast.
+        if let Some(copy_to) = copy_to.as_deref() {
+            copy_target(copy_to, "resume.pdf")?;
+        }
+        let file = self.with_store(|store| store.export_resume_pdf(id))?.0;
+        let copied_to = match copy_to.as_deref() {
+            None => None,
+            Some(copy_to) => {
+                let target = copy_target(copy_to, &file.file_name)?;
+                std::fs::copy(&file.path, &target)
+                    .map_err(|err| format!("could not copy to {}: {err}", target.display()))?;
+                Some(target.display().to_string())
+            }
+        };
+        Ok(Json(Exported { file, copied_to }))
+    }
+
+    #[tool(description = "List resume templates, built-in and the user's own.")]
+    async fn list_templates(&self) -> ToolResult<Templates> {
+        self.with_store(|store| {
+            store
+                .list_templates()
+                .map(|templates| Templates { templates })
+        })
+    }
+
+    #[tool(description = "Get a template's HTML and CSS, e.g. to base a new one on it.")]
+    async fn get_template(
+        &self,
+        Parameters(NameParams { name }): Parameters<NameParams>,
+    ) -> ToolResult<Template> {
+        self.with_store(|store| store.template(&name))
+    }
+
+    #[tool(
+        description = "Create or replace one of the user's own resume templates. It must \
+        render sample content before it is saved."
+    )]
+    async fn save_template(
+        &self,
+        Parameters(SaveTemplateParams { name, html, css }): Parameters<SaveTemplateParams>,
+    ) -> ToolResult<Template> {
+        self.with_store(|store| {
+            store.save_template(&Template {
+                name: name.clone(),
+                html,
+                css,
+                built_in: false,
+            })?;
+            store.template(&name)
+        })
+    }
+
+    #[tool(description = "Show where the tracker stores its data and the database schema version.")]
+    async fn app_info(&self) -> ToolResult<AppInfo> {
+        self.with_store(|store| store.info())
+    }
+}
+
+#[tool_handler(router = self.tool_router)]
+impl ServerHandler for Tracker {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new(
+                "hopesndreams",
+                env!("CARGO_PKG_VERSION"),
+            ))
+            .with_instructions(INSTRUCTIONS)
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let store = Store::open(DataDir::resolve()?)?;
+    let service = Tracker::new(store).serve(stdio()).await?;
+    service.waiting().await?;
+    Ok(())
+}
