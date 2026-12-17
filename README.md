@@ -40,9 +40,10 @@ path skips the move.
 
 ## Resumes and PDF export
 
-A new resume starts as a copy of everything printable in the profile. Trim, reorder and reword
-it for the job. Use custom sections for courses, talks or other entries. Their titles,
-subtitles, dates and URLs print on the CV. Private entry details stay in the profile.
+In the app, **Create from profile** opens a draft with everything printable in the profile.
+Trim, reorder and reword it for the job. The CV joins your library when you first click **Save**.
+Use custom sections for courses, talks or other entries. Their titles, subtitles, dates and URLs
+print on the CV. Private entry details stay in the profile.
 The optional footer note in Basics prints at the end of Classic. Timeline PDFs repeat
 short notes and page numbers in the bottom margin. Longer notes print once at the end.
 Timeline places custom sections named “Specializations” before skill groups and

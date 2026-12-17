@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useState, useRef, useEffect } from "react";
 
@@ -21,7 +21,16 @@ import { ResumeEditor } from "./ResumeEditor.tsx";
 import { ResumePreview } from "./ResumePreview.tsx";
 import { TemplateSelect } from "./TemplateSelect.tsx";
 
-export function ResumeBuilder({ resume }: { resume: Resume }) {
+export function ResumeBuilder({
+  resume,
+  profile,
+  onCreated,
+}: {
+  resume: Resume | (Draft & { id?: undefined });
+  profile: Draft["content"] | undefined;
+  onCreated: (id: number) => Promise<void>;
+}) {
+  const isNew = resume.id === undefined;
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -35,21 +44,20 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
   const dirty = draft !== null || tagPending;
   const edit = (patch: Partial<Draft>) => setDraft(editDraft(base, patch));
 
-  const profile = useQuery({
-    queryKey: [...keys.profile, "resume-content"],
-    queryFn: commands.profileResumeContent,
-  });
-
   const blocker = useBlocker({
     shouldBlockFn: () => dirty,
     enableBeforeUnload: dirty,
     withResolver: true,
   });
 
+  const saveButton = useRef<HTMLButtonElement>(null);
   const save = useMutation({
-    mutationFn: (snapshot: Draft) => commands.updateResume(resume.id, snapshot),
-    onSuccess: (saved, snapshot) => {
-      queryClient.setQueryData(keys.resume(resume.id), saved);
+    mutationFn: (snapshot: Draft) =>
+      isNew ? commands.createResume(snapshot) : commands.updateResume(resume.id, snapshot),
+    onSuccess: async (saved, snapshot) => {
+      queryClient.setQueryData(keys.resume(saved.id), saved);
+      // A late response must not reopen an editor the user already left.
+      if (isNew && saveButton.current) await onCreated(saved.id);
       // Keep any edits made while the save was in flight.
       setDraft((latest) => (latest === snapshot ? null : latest));
       return queryClient.invalidateQueries({ queryKey: keys.resumes, exact: true });
@@ -59,6 +67,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
   // Exporting uses the saved resume, so pending edits are saved first.
   const exportPdf = useMutation({
     mutationFn: async (mode: "store" | "saveAs") => {
+      if (isNew) return null;
       if (draft) await save.mutateAsync(draft);
       if (mode === "store") await commands.exportResumePdf(resume.id);
       else return commands.saveResumePdf(resume.id);
@@ -68,7 +77,11 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
       if (mode === "store") toaster.success({ title: "PDF exported." });
       else if (path) toaster.success({ title: "PDF saved", description: path });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.resume(resume.id) }),
+    onSettled: () => {
+      return isNew
+        ? undefined
+        : queryClient.invalidateQueries({ queryKey: keys.resume(resume.id) });
+    },
   });
 
   const reset = useMutation({
@@ -81,7 +94,6 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
   const busy = save.isPending || exportPdf.isPending;
   const [ats, setAts] = useState(false);
   const [preview, setPreview] = useState(false);
-  const saveButton = useRef<HTMLButtonElement>(null);
   const editorScroll = useRef(0);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -117,7 +129,12 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
       {blocker.status === "blocked" && (
         <UnsavedChangesDialog
           open
-          description="This CV has unsaved changes. Leave without saving?"
+          description={
+            isNew
+              ? "Discard this draft? No CV will be created."
+              : "This CV has unsaved changes. Leave without saving?"
+          }
+          discardDraft={isNew}
           onStay={blocker.reset}
           onLeave={blocker.proceed}
         />
@@ -132,7 +149,10 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             {current.name || "Untitled"}
           </h1>
           <span className={cn("block text-xs", dirty ? "text-amber-700" : "text-zinc-500")}>
-            {dirty ? "Unsaved changes" : "Saved"}
+            {dirty ? "Unsaved changes" : isNew ? "Unsaved draft" : "Saved"}
+            {isNew && (
+              <span className="text-zinc-600"> · Save to export a PDF or use ATS view.</span>
+            )}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -143,7 +163,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             ref={saveButton}
             aria-keyshortcuts="Control+s Meta+s"
             title="Save (Ctrl+S)"
-            disabled={!dirty || busy}
+            disabled={(!isNew && !dirty) || !current.name.trim() || busy}
             onClick={() =>
               save.mutate(current, {
                 onSuccess: () => {
@@ -155,10 +175,18 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
           >
             {save.isPending ? "Saving…" : "Save"}
           </Button>
-          <Button disabled={busy} onClick={() => exportPdf.mutate("store")} variant="secondary">
+          <Button
+            disabled={isNew || busy}
+            onClick={() => exportPdf.mutate("store")}
+            variant="secondary"
+          >
             Export PDF
           </Button>
-          <Button disabled={busy} onClick={() => exportPdf.mutate("saveAs")} variant="secondary">
+          <Button
+            disabled={isNew || busy}
+            onClick={() => exportPdf.mutate("saveAs")}
+            variant="secondary"
+          >
             Save PDF as…
           </Button>
         </div>
@@ -229,7 +257,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             content={current.content}
             onChange={(update) => setDraft(editDraft(base, update))}
             onTagPendingChange={setTagPending}
-            profile={profile.data}
+            profile={profile}
           />
         </div>
 
@@ -252,21 +280,24 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
                   ? "Show the formatted CV"
                   : "Read text from the saved CV’s PDF. Creates an export if needed."
               }
+              disabled={isNew}
               onClick={() => setAts(!ats)}
             >
               {ats ? "Live preview" : "ATS view"}
             </Button>
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() =>
-                document.getElementById("resume-exports")?.scrollIntoView({ block: "nearest" })
-              }
-            >
-              Exports ({resume.exports.length}) <Icon name="arrowDown" />
-            </Button>
+            {!isNew && (
+              <Button
+                variant="link"
+                size="sm"
+                onClick={() =>
+                  document.getElementById("resume-exports")?.scrollIntoView({ block: "nearest" })
+                }
+              >
+                Exports ({resume.exports.length}) <Icon name="arrowDown" />
+              </Button>
+            )}
           </div>
-          {ats ? (
+          {ats && !isNew ? (
             dirty ? (
               <p className="text-sm text-zinc-600">
                 Save your changes to see the text extracted from the updated PDF.
@@ -278,7 +309,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             <ResumePreview content={current.content} template={current.template} />
           )}
 
-          <ExportList files={resume.exports} />
+          {!isNew && <ExportList files={resume.exports} />}
         </div>
       </div>
     </>

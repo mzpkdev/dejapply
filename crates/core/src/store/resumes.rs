@@ -278,6 +278,23 @@ mod tests {
     }
 
     #[test]
+    fn first_save_uses_the_edited_content_instead_of_copying_the_profile() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let content = crate::templates::sample_content();
+        let saved = store.create_resume(NewResume {
+            name: "Tailored CV".into(),
+            template: Some("timeline".into()),
+            content: Some(content.clone()),
+        })?;
+
+        assert_eq!(store.list_resumes()?.len(), 1);
+        assert_eq!(saved.template, "timeline");
+        assert_eq!(store.resume(saved.id)?.content, content);
+        assert!(store.profile()?.basics.name.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn update_render_and_delete() -> Result<()> {
         let (_dir, mut store) = temp_store();
         let resume = store.create_resume(NewResume {
