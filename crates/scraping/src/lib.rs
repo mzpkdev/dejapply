@@ -1,8 +1,10 @@
 //! Read only the public search pages, one request per board and page. No browser
 //! cookies, private API calls, JavaScript execution or per-listing requests.
+use std::collections::HashSet;
 use std::time::Duration;
 
 use dejapply_core::{Contract, JobBoard, PayPeriod, Position, PositionPage, SalaryRange, WorkMode};
+use dom_query::Document;
 use reqwest::{Client, Url};
 use serde::Deserialize;
 use serde_json::Value;
@@ -10,9 +12,20 @@ use serde_json::Value;
 const INVALID: &str = "Could not read the board’s listings. Its page format may have changed.";
 const MAX_BYTES: usize = 6 * 1024 * 1024;
 
+pub const DEFAULT_PAGES: u32 = 3;
+pub const MAX_PAGES: u32 = 10;
+
+pub fn last_page(board: JobBoard) -> u32 {
+    match board {
+        // Public HTML clamps later requests to the first 100 results.
+        JobBoard::NoFluffJobs => 5,
+        JobBoard::JustJoinIt => 200,
+    }
+}
+
 fn search_url(board: JobBoard, keyword: &str, remote: bool, page: u32) -> Result<Url, String> {
     let keyword = keyword.trim();
-    if keyword.chars().count() > 120 || !(1..=200).contains(&page) {
+    if keyword.chars().count() > 120 || !(1..=last_page(board)).contains(&page) {
         return Err("Invalid search or page number.".into());
     }
     let mut url = match board {
@@ -49,21 +62,77 @@ fn search_url(board: JobBoard, keyword: &str, remote: bool, page: u32) -> Result
     Ok(url)
 }
 
-pub async fn search(
+/// Commit one page at a time, so a failed request never rolls back earlier pages.
+pub async fn crawl(
     board: JobBoard,
     keyword: &str,
     remote: bool,
-    page: u32,
-) -> Result<PositionPage, String> {
-    let url = search_url(board, keyword, remote, page)?;
+    start: u32,
+    max_pages: u32,
+    save: impl FnMut(u32, PositionPage) -> Result<(), String>,
+) -> Result<(), String> {
     let client = Client::builder()
         .timeout(Duration::from_secs(18))
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("DejaApply/0.1 (desktop job search)")
         .build()
         .map_err(|_| "Could not start the search.")?;
+    let client = &client;
+    walk(
+        start,
+        max_pages,
+        remote,
+        |page| async move {
+            let url = search_url(board, keyword, remote, page)?;
+            fetch(client, board, url, page).await
+        },
+        save,
+    )
+    .await
+}
+
+async fn walk<F: Future<Output = Result<PositionPage, String>> + Send>(
+    start: u32,
+    max_pages: u32,
+    remote: bool,
+    mut fetch_page: impl FnMut(u32) -> F,
+    mut save: impl FnMut(u32, PositionPage) -> Result<(), String>,
+) -> Result<(), String> {
+    if !(1..=MAX_PAGES).contains(&max_pages) {
+        return Err(format!("Choose between 1 and {MAX_PAGES} pages."));
+    }
+    let mut ids = HashSet::new();
+    let mut slugs = HashSet::new();
+    for offset in 0..max_pages {
+        let number = start + offset;
+        let mut page = fetch_page(number)
+            .await
+            .map_err(|e| format!("Page {number} · {e}"))?;
+        page.listings
+            .retain(|p| ids.insert(p.external_id.clone()) && slugs.insert(p.slug.clone()));
+        // Stop on a repeated window, but not when the local remote filter alone hid all results.
+        page.has_more &= !page.listings.is_empty();
+        if remote {
+            page.listings
+                .retain(|p| p.work_mode == Some(WorkMode::Remote));
+        }
+        let more = page.has_more;
+        save(number, page).map_err(|e| format!("Page {number} · {e}"))?;
+        if !more {
+            break;
+        }
+    }
+    Ok(())
+}
+
+async fn fetch(
+    client: &Client,
+    board: JobBoard,
+    url: Url,
+    page: u32,
+) -> Result<PositionPage, String> {
     let mut response = client
-        .get(url)
+        .get(url.clone())
         .send()
         .await
         .map_err(|_| "Could not reach the board.")?;
@@ -82,31 +151,47 @@ pub async fn search(
         bytes.extend_from_slice(&chunk);
     }
     let html = std::str::from_utf8(&bytes).map_err(|_| INVALID)?;
-    let mut result = match board {
-        JobBoard::NoFluffJobs => no_fluff_jobs(html, page)?,
-        JobBoard::JustJoinIt => just_join_it(html)?,
-    };
-    if remote {
-        result
-            .listings
-            .retain(|p| p.work_mode == Some(WorkMode::Remote));
+    match board {
+        JobBoard::NoFluffJobs => no_fluff_jobs(html, page),
+        JobBoard::JustJoinIt => just_join_it(html, &url, page),
     }
-    Ok(result)
+    .map_err(str::to_owned)
 }
 
 fn no_fluff_jobs(html: &str, page: u32) -> Result<PositionPage, &'static str> {
-    let (_, state) = html.split_once(r#"id="serverApp-state""#).ok_or(INVALID)?;
-    let (_, state) = state.split_once('>').ok_or(INVALID)?;
-    let (state, _) = state.split_once("</script>").ok_or(INVALID)?;
-    let state: Value = serde_json::from_str(state).map_err(|_| INVALID)?;
+    let doc = Document::from(html);
+    let state = doc.select("script#serverApp-state").text();
+    let state: Value = serde_json::from_str(&state).map_err(|_| INVALID)?;
     let search = state
         .as_object()
         .and_then(|map| map.values().find(|v| v["postings"].is_array()))
         .ok_or(INVALID)?;
-    // The server sends cumulative results up to page five. Later pages may
-    // include unrelated recommendations, which aren't exact search matches.
-    let pages = search["exactMatchesPages"].as_u64().ok_or(INVALID)?.min(5);
+    // Load more appends to the previous pages. Ignore the earlier prefix, including
+    // when a new batch starts partway through a search. Recommendations are separate.
+    let pages = search["exactMatchesPages"].as_u64().ok_or(INVALID)?;
+    let params = &search["params"];
+    if let Some(actual) = params["page"].as_u64()
+        && actual != u64::from(page)
+    {
+        return Err("The board returned a different page.");
+    }
     let rows = search["postings"].as_array().ok_or(INVALID)?;
+    let offset = if page > 1 {
+        let size = params["pageSize"]
+            .as_u64()
+            .filter(|s| *s > 0)
+            .ok_or(INVALID)?;
+        usize::try_from(size.checked_mul(u64::from(page - 1)).ok_or(INVALID)?)
+            .map_err(|_| INVALID)?
+    } else {
+        0
+    };
+    let rows = rows.get(offset..).unwrap_or_default();
+    let more = page < last_page(JobBoard::NoFluffJobs)
+        && u64::from(page) < pages
+        && doc
+            .select(r#"button[nfjloadmore]:not([disabled]):not([aria-disabled="true"])"#)
+            .exists();
     let listings = rows
         .iter()
         .filter_map(|row| {
@@ -138,10 +223,37 @@ fn no_fluff_jobs(html: &str, page: u32) -> Result<PositionPage, &'static str> {
             })
         })
         .collect();
-    checked_page(listings, rows.len(), u64::from(page) < pages)
+    checked_page(listings, rows.len(), more)
 }
 
-fn just_join_it(html: &str) -> Result<PositionPage, &'static str> {
+// Only use a forward link as a signal. Rebuild the request from the original
+// board, keyword and location so page markup cannot redirect the scraper.
+fn just_join_more(html: &str, url: &Url, page: u32) -> bool {
+    if page >= last_page(JobBoard::JustJoinIt) {
+        return false;
+    }
+    let doc = Document::from(html);
+    let next = (page + 1).to_string();
+    let selector = format!(
+        r#"a[aria-label="Next" i], a[rel~="next"], link[rel~="next"], a[aria-label="Page {next}"]"#
+    );
+    doc.select(&selector).nodes().iter().any(|link| {
+        !link.has_attr("disabled")
+            && link.attr("aria-disabled").as_deref() != Some("true")
+            && link
+                .attr("href")
+                .and_then(|href| url.join(&href).ok())
+                .is_some_and(|target| {
+                    target.origin() == url.origin()
+                        && target.path() == url.path()
+                        && target
+                            .query_pairs()
+                            .any(|(key, value)| key == "page" && value == next)
+                })
+    })
+}
+
+fn just_join_it(html: &str, url: &Url, page: u32) -> Result<PositionPage, &'static str> {
     // Next.js embeds the serialized offer list in one or more JSON string
     // chunks. Decode the chunks as data, then read just the offers array.
     let mut data = String::new();
@@ -194,11 +306,7 @@ fn just_join_it(html: &str) -> Result<PositionPage, &'static str> {
             })
         })
         .collect();
-    checked_page(
-        listings,
-        rows.len(),
-        html.contains(r#"aria-label="Next" href="#),
-    )
+    checked_page(listings, rows.len(), just_join_more(html, url, page))
 }
 
 fn checked_page(
@@ -209,7 +317,10 @@ fn checked_page(
     if listings.is_empty() && row_count > 0 {
         return Err(INVALID);
     }
-    Ok(PositionPage { listings, has_more })
+    Ok(PositionPage {
+        listings,
+        has_more: row_count > 0 && has_more,
+    })
 }
 
 fn position(
@@ -308,26 +419,133 @@ fn salary_range(value: &Value, period: &str) -> Option<SalaryRange> {
 mod tests {
     use super::*;
 
-    #[test]
+    #[tokio::test]
     #[ignore = "contacts both public job boards"]
-    fn live_positions() {
-        tokio::runtime::Runtime::new().unwrap().block_on(async {
-            for board in [JobBoard::NoFluffJobs, JobBoard::JustJoinIt] {
-                for (keyword, remote, page) in [("", false, 1), ("java", true, 2)] {
-                    let result = search(board, keyword, remote, page).await.unwrap();
-                    println!(
-                        "{board:?} {keyword} {page}: {} listings, more={}",
-                        result.listings.len(),
-                        result.has_more
-                    );
-                    assert!(!result.listings.is_empty());
-                    assert!(
-                        result.listings.iter().all(|p| p.board == board
-                            && (!remote || p.work_mode == Some(WorkMode::Remote)))
-                    );
+    async fn live_positions() {
+        for board in [JobBoard::NoFluffJobs, JobBoard::JustJoinIt] {
+            let mut seen = HashSet::new();
+            let mut pages = Vec::new();
+            crawl(board, "java", true, 1, 2, |number, page| {
+                println!(
+                    "{board:?} remote Java {number}: {} listings, more={}",
+                    page.listings.len(),
+                    page.has_more
+                );
+                assert!(!page.listings.is_empty());
+                for p in page.listings {
+                    assert_eq!(p.board, board);
+                    assert_eq!(p.work_mode, Some(WorkMode::Remote));
+                    assert!(seen.insert(p.external_id));
                 }
-            }
-        });
+                pages.push(number);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            assert_eq!(pages, [1, 2]);
+        }
+    }
+
+    fn load_more() -> &'static str {
+        r#"<button type="button" nfjloadmore="">Pokaż kolejne oferty</button>
+        <script id="serverApp-state">
+        {"q":{"postings":[{"url":"one","title":"Dev","name":"A"},
+        {"url":"two","title":"Dev","name":"B"}],
+        "params":{"pageSize":1,"page":2},"exactMatchesPages":3,"totalPages":8}}</script>"#
+    }
+
+    #[test]
+    fn load_more_only_yields_the_new_window_and_obeys_the_exact_match_limit() {
+        let html = load_more();
+        let page = no_fluff_jobs(html, 2).unwrap();
+        assert_eq!(page.listings.len(), 1);
+        assert_eq!(page.listings[0].slug, "two");
+        assert!(page.has_more);
+        for end in [
+            html.replace("nfjloadmore", "disabled nfjloadmore"),
+            html.replace("nfjloadmore", "unrelated"),
+            html.replace("Pages\":3", "Pages\":2"),
+        ] {
+            assert!(!no_fluff_jobs(&end, 2).unwrap().has_more);
+        }
+        assert!(no_fluff_jobs(html, 3).is_err());
+        assert!(search_url(JobBoard::NoFluffJobs, "", false, 6).is_err());
+    }
+
+    #[test]
+    fn next_links_must_be_enabled_and_point_to_the_following_results_page() {
+        let url = jj_url();
+        for html in [
+            r#"<a href="?keyword=java&amp;page=2" aria-label="Next">"#,
+            r#"<link href="?page=2" rel="next">"#,
+            r#"<a aria-label="Page 2" href="/job-offers/all-locations?page=2">"#,
+        ] {
+            assert!(just_join_more(html, &url, 1));
+        }
+        for html in [
+            r#"<a aria-label="Next" href="?page=1">"#,
+            r#"<a aria-label="Next" href="?page=3">"#,
+            r#"<a aria-label="Next" aria-disabled="true" href="?page=2">"#,
+            r#"<a rel="next" href="https://elsewhere.test/job-offers/all-locations?page=2">"#,
+            r#"<a rel="next" href="/other?page=2">"#,
+            r#"<script>const text = '<a aria-label="Next" href="?page=2">'</script>"#,
+        ] {
+            assert!(!just_join_more(html, &url, 1));
+        }
+        assert!(!just_join_more(
+            r#"<a rel="next" href="?page=201">"#,
+            &url,
+            200
+        ));
+    }
+
+    #[tokio::test]
+    async fn walk_stops_on_repeats_and_respects_limits_before_the_remote_filter() {
+        for (limit, expected) in [
+            (1, vec![(2, 0, true)]),
+            (4, vec![(2, 0, true), (3, 0, false)]),
+        ] {
+            let mut pages = Vec::new();
+            walk(
+                2,
+                limit,
+                true,
+                |_| async { Ok(no_fluff_jobs(load_more(), 2).unwrap()) },
+                |number, page| {
+                    pages.push((number, page.listings.len(), page.has_more));
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(pages, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn later_failures_preserve_completed_pages_and_stop_the_batch() {
+        let mut saved = Vec::new();
+        let error = walk(
+            1,
+            3,
+            false,
+            |number| async move {
+                if number == 1 {
+                    Ok(no_fluff_jobs(load_more(), 2).unwrap())
+                } else {
+                    Err("offline".to_owned())
+                }
+            },
+            |number, _| {
+                saved.push(number);
+                Ok(())
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(saved, [1]);
+        assert!(error.contains("Page 2"));
+        assert!(error.contains("offline"));
     }
 
     #[test]
@@ -347,11 +565,15 @@ mod tests {
         assert_eq!(job.salary.as_ref().unwrap().period, PayPeriod::Hour);
     }
 
+    fn jj_url() -> Url {
+        search_url(JobBoard::JustJoinIt, "java", false, 1).unwrap()
+    }
+
     #[test]
     fn just_join_decodes_chunks_and_uses_original_currency() {
         let html = r#"<script>self.__next_f.push([1,"{\"offers\":[{\"guid\":\"123\",\"companyName\":\"A & B\","])</script>
-        <script>self.__next_f.push([1,"\"title\":\"Dev\",\"slug\":\"dev\",\"workplaceType\":\"office\",\"employmentTypes\":[{\"currencySource\":\"conversion\",\"from\":999},{\"currencySource\":\"original\",\"from\":120,\"currency\":\"EUR\",\"type\":\"b2b\",\"unit\":\"hour\"}]}]}"])</script><a aria-label="Next" href="/next">"#;
-        let page = just_join_it(html).unwrap();
+        <script>self.__next_f.push([1,"\"title\":\"Dev\",\"slug\":\"dev\",\"workplaceType\":\"office\",\"employmentTypes\":[{\"currencySource\":\"conversion\",\"from\":999},{\"currencySource\":\"original\",\"from\":120,\"currency\":\"EUR\",\"type\":\"b2b\",\"unit\":\"hour\"}]}]}"])</script><a aria-label="Next" href="?page=2">"#;
+        let page = just_join_it(html, &jj_url(), 1).unwrap();
         assert!(page.has_more);
         assert_eq!(page.listings[0].work_mode, Some(WorkMode::Onsite));
         assert_eq!(page.listings[0].salary.as_ref().unwrap().min, Some(120));
@@ -360,9 +582,9 @@ mod tests {
     #[test]
     fn empty_results_are_distinct_from_broken_pages() {
         assert!(no_fluff_jobs("oops", 1).is_err());
-        assert!(just_join_it("oops").is_err());
+        assert!(just_join_it("oops", &jj_url(), 1).is_err());
         assert!(
-            just_join_it(r#"{"numberOfItems":0,"itemListElement":[]}"#)
+            just_join_it(r#"{"numberOfItems":0,"itemListElement":[]}"#, &jj_url(), 1)
                 .unwrap()
                 .listings
                 .is_empty()

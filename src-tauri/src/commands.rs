@@ -255,11 +255,18 @@ pub async fn sync_positions(
         return Ok(());
     }
     // Never hold the journal lock while waiting for a website.
-    let results = dejapply_scraping::search(board, &keyword, remote, page).await?;
-    with_store(&state, |store| {
-        store.save_positions(board, &keyword, remote, page, results)
+    let pages = if background {
+        1
+    } else {
+        dejapply_scraping::DEFAULT_PAGES
+    };
+    dejapply_scraping::crawl(board, &keyword, remote, page, pages, |number, results| {
+        with_store(&state, |store| {
+            store.save_positions(board, &keyword, remote, number, results)
+        })
+        .map_err(|e| e.to_string())
     })
-    .map_err(|e| e.to_string())
+    .await
 }
 
 #[tauri::command]

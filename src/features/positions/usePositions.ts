@@ -23,7 +23,8 @@ function useBoard(board: JobBoard, query: PositionQuery) {
     networkMode: "always",
     mutationFn: ({ keyword, remote, page, background }: Request) =>
       commands.syncPositions(board, keyword, remote, page, background),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["positions"] }),
+    // A later page may fail after earlier ones were committed.
+    onSettled: () => client.invalidateQueries({ queryKey: ["positions"] }),
   });
 
   // Independent timers keep the first page current. Only explicit searches send

@@ -794,6 +794,7 @@ name = "dejapply-scraping"
 version = "0.1.0"
 dependencies = [
  "dejapply-core",
+ "dom_query",
  "reqwest",
  "serde",
  "serde_json",

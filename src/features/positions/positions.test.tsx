@@ -101,6 +101,7 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     expect(sync.mock.lastCall).toEqual(["just_join_it", "", false, 1, true]);
     await act(async () => pending.resolve());
     sync.mockClear();
+    expect(host.textContent).toContain("No Fluff Jobs · Page 2");
     await click("Load more from boards");
     expect(sync).toHaveBeenCalledWith(role.board, "", false, 3, false);
     expect(sync).toHaveBeenCalledTimes(1);

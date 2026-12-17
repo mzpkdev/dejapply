@@ -244,6 +244,7 @@ function Positions() {
           </div>
           <Button
             type="submit"
+            title="Fetch up to three pages from each selected board"
             variant="primary"
             className="shrink-0 max-[980px]:px-1"
             disabled={boards.every((b) => b.pending)}
@@ -304,7 +305,7 @@ function Positions() {
         <div className="flex flex-wrap gap-x-5">
           {boards.map((b) => (
             <span key={b.board}>
-              {boardNames[b.board]} ·{" "}
+              {boardNames[b.board]} · {b.sync && `Page ${b.sync.page} · `}
               {b.pending ? (
                 "Updating…"
               ) : b.error ? (
@@ -390,6 +391,7 @@ function Positions() {
         {view !== "dismissed" && view !== "expired" && boards.some((b) => b.sync?.hasMore) && (
           <Button
             variant="secondary"
+            title="Continue from each board’s saved page, up to three more pages per board"
             disabled={busy}
             onClick={() =>
               boards.forEach((b) => {

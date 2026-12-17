@@ -16,9 +16,15 @@ app or over MCP and exported to PDF with an HTML + CSS template.
 
 Open **Positions** to browse the jobs saved in SQLite, newest discoveries first.
 Typing, choosing a source, and switching filters search your local collection. **Search
-boards** sends the keyword and remote preference to the selected sources. **Refresh**
-checks the first page. **Load more from boards** continues the last page for that search,
-even after restarting the app. No Fluff Jobs exposes up to five pages of exact matches.
+boards** sends the keyword and remote preference to the selected sources. Both manual
+searches and **Refresh** fetch up to three pages per board starting at page one.
+**Load more from boards** continues from each board’s saved page in batches of
+up to three, even after restarting the app. Each page is saved as it arrives.
+
+No Fluff Jobs appends results with **Load more**. The scraper reads the new portion
+and stops at the last page of exact matches or page five, where the public HTML stops
+advancing. Just Join IT uses **Next** and numbered links, up to page 200. Each board
+stops independently on an empty or repeated page.
 
 While Positions is open, the Polish No Fluff Jobs board and Just Join IT each check their
 unfiltered first page in the background every three minutes. A failed request leaves
@@ -148,7 +154,7 @@ version; Claude sessions pick up the new MCP server when they restart.
 
 | Tool                                                                                                    | What it does                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `scrape_positions`                                                                                      | Scrapes a page from one or both boards on demand and saves the listings to Positions.                                                            |
+| `scrape_positions`                                                                                      | Follows search results on one or both boards and saves the listings to Positions.                                                                |
 | `check_applied`                                                                                         | Finds earlier applications by posting URL, job board id, company (legal forms like "sp. z o.o." ignored) and similar titles.                     |
 | `record_application`                                                                                    | Saves the posting, salary ranges, cover letter, form answers and a copy of the resume. Refuses likely duplicates unless `allowDuplicate` is set. |
 | `add_timeline_event`                                                                                    | Adds a status change and/or note.                                                                                                                |
@@ -160,12 +166,15 @@ version; Claude sessions pick up the new MCP server when they restart.
 | `resume_ats_text`                                                                                       | Takes `{ "id": 1 }` and returns `{ "text": "…" }` from the saved resume’s PDF.                                                                   |
 | `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
 
-Call `scrape_positions` with `{"keyword":"React","remote":true}` to search both boards
-concurrently, even while the app is closed. With `{}` it imports the unfiltered first
-page from each. Set `board` to `no_fluff_jobs` or `just_join_it` to query one source.
-Use `page` for later results (1–5 for both or No Fluff Jobs, 1–200 for Just Join IT alone).
-Each source reports counts, whether more pages are available, any error and up to 20
-summaries. The imported count includes updates to existing listings.
+Call `scrape_positions` with `{"keyword":"React","remote":true,"maxPages":5}` to search
+both boards concurrently, even while the app is closed. The default is three pages per
+board. Set `maxPages` from 1 to 10, including the starting `page` (default 1). Use
+`board` to select `no_fluff_jobs` or `just_join_it` alone.
+
+Each source reports `pagesScraped`, `nextPage`, counts, any error and up to 20 summaries.
+Pass its `nextPage` as `page` with the same board and search filters to continue or retry
+a failed page. A null value means the end of the accessible results. The imported count
+includes updates to saved listings and counts each listing once per board per call.
 
 The server's instructions tell the assistant to check before applying, record after, and
 tailor resumes only from facts in the profile.
