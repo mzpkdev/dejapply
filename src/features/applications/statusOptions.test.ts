@@ -5,7 +5,7 @@ import { statusFilters, statusOptions } from "./statusOptions.ts";
 
 test("filters and timeline each include every status once", () => {
   for (const options of [statusFilters, statusOptions]) {
-    expect(options.map(({ value }) => value).sort()).toEqual([...statuses].sort());
+    expect(options.map(({ value }) => value).toSorted()).toEqual(statuses.toSorted());
   }
 });
 
