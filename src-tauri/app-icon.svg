@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <title>Déjà Apply · Paper trail</title>
   <rect x="2" y="2" width="60" height="60" rx="10" fill="#fdfaf7"/>
-  <path fill="#596d55" d="M17 32a15 15 0 0 1 30 0z"/>
-  <path fill="#c6d0bb" d="M20 32a12 12 0 0 1 24 0z"/>
-  <path fill="#995f49" d="M10 32h44v4H10zM16 39h32v3H16zM26 45h12v3H26z"/>
+  <path fill="#b97150" d="M10 29 52 13 22 35Z"/>
+  <path fill="#394f42" d="m26 37 10 5-12 10Z"/>
+  <path fill="#586e53" d="M26 37 52 13 42 51Z"/>
+  <path fill="none" stroke="#b57b5c" stroke-width="3" d="m10 44 8-7m-5 14 7-6"/>
 </svg>

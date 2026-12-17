@@ -1,5 +1,6 @@
 import { Link, Outlet, createRootRoute, useLocation } from "@tanstack/react-router";
 
+import appIcon from "../../src-tauri/app-icon.svg";
 import { QuickFind } from "../features/applications/index.ts";
 import { useToday } from "../lib/useToday.ts";
 import { buttonClass, Icon, ToastHost } from "../ui-toolkit/index.ts";
@@ -30,10 +31,7 @@ function Root() {
             to="/"
             className="flex items-center gap-2.5 font-serif text-[19px] font-semibold tracking-[-0.035em] whitespace-nowrap"
           >
-            <svg viewBox="0 0 40 30" width="32" fill="none" strokeWidth="1.8" aria-hidden="true">
-              <path d="M8 18a12 12 0 0 1 24 0" className="fill-sage/15 stroke-sage" />
-              <path d="M2 18h36M7 23h26M15 28h10" className="stroke-accent" />
-            </svg>
+            <img src={appIcon} alt="" width="44" height="44" className="-mx-1.5" />
             Déjà Apply
           </Link>
           <nav aria-label="Main" className="flex h-full gap-5 lg:gap-[30px]">
