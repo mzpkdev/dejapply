@@ -29,8 +29,8 @@ function ProfilePage() {
         title="Profile"
         description={
           data && !data.basics.name.trim()
-            ? "Start with your name and a few highlights. You can draw on them in every resume."
-            : "Keep your full story here. Private notes help with tailoring and never appear on a resume."
+            ? "Start with your name and a few highlights. You can draw on them in every CV."
+            : "Keep your full story here. Private notes help with tailoring and never appear on a CV."
         }
       />
       {profile.isPending && <p className="text-sm text-zinc-500">Loading…</p>}

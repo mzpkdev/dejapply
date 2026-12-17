@@ -2,14 +2,14 @@ import { Link, Outlet, createRootRoute, useLocation } from "@tanstack/react-rout
 
 import { QuickFind } from "../features/applications/index.ts";
 import { useToday } from "../lib/useToday.ts";
-import { ToastHost } from "../ui-toolkit/index.ts";
+import { buttonClass, Icon, ToastHost } from "../ui-toolkit/index.ts";
 
 export const Route = createRootRoute({ component: Root });
 
 function CurrentDate() {
   const day = useToday();
   return (
-    <time dateTime={day} className="ml-auto hidden text-sm text-zinc-500 min-[826px]:block">
+    <time dateTime={day} className="hidden text-sm text-zinc-500 min-[826px]:block">
       {new Date(day).toLocaleDateString("en-GB", {
         timeZone: "UTC",
         weekday: "long",
@@ -45,14 +45,25 @@ function Root() {
             >
               Applications
             </Link>
-            <Link to="/profile" className="tab-link">
-              Profile
-            </Link>
             <Link to="/resumes" className="tab-link">
-              Resumes
+              CVs
             </Link>
           </nav>
-          {path === "/" ? <CurrentDate /> : <QuickFind />}
+          <div className="ml-auto flex shrink-0 items-center gap-5">
+            {path === "/" ? <CurrentDate /> : <QuickFind />}
+            <Link
+              to="/profile"
+              aria-label="Profile settings"
+              title="Profile settings"
+              className={buttonClass(
+                "ghost",
+                "md",
+                "grid size-9 place-items-center p-0 hover:bg-zinc-100 aria-[current=page]:bg-zinc-100 aria-[current=page]:text-accent",
+              )}
+            >
+              <Icon name="person" className="size-[19px]" />
+            </Link>
+          </div>
         </div>
       </header>
       <Outlet />

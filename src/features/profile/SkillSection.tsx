@@ -59,7 +59,7 @@ function SkillEditor({ value, onChange }: EditorProps<Skill>) {
       <TextField label="Name" required value={value.name} onChange={(name) => set({ name })} />
       <TextField
         label="Category"
-        hint="resume group"
+        hint="CV group"
         placeholder="Languages"
         value={value.category}
         onChange={(category) => set({ category })}

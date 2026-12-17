@@ -29,7 +29,7 @@ export function NewResumeForm() {
     <form onSubmit={onSubmit} className="flex flex-col gap-2 border-y border-zinc-200 py-6">
       <div className="flex items-end gap-4">
         <TextField
-          label="New resume name"
+          label="New CV name"
           className="flex-1"
           placeholder="Acme — Senior Rust Developer"
           value={name}

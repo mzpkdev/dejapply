@@ -57,7 +57,7 @@ export function ApplicationDetails({ app }: { app: Application }) {
                 </Button>
               )}
             </Fact>
-            <Fact label="Resume sent">
+            <Fact label="CV sent">
               {app.resumeFile ? (
                 <Button
                   variant="link"

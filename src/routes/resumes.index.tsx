@@ -34,7 +34,7 @@ function ResumesPage() {
   return (
     <main className="page-width flex flex-col gap-6 page-spacing">
       <PageHeader
-        title="Resumes"
+        title="CVs"
         description="Start with your profile, then bring the most relevant parts of your story forward for each role."
       />
 
@@ -42,12 +42,12 @@ function ResumesPage() {
 
       {resumes.isError && <ErrorMessage size="sm">{String(resumes.error)}</ErrorMessage>}
       {remove.isError && <ErrorMessage size="sm">{String(remove.error)}</ErrorMessage>}
-      {resumes.isPending && <output className="text-sm text-zinc-500">Loading resumes…</output>}
+      {resumes.isPending && <output className="text-sm text-zinc-500">Loading CVs…</output>}
       {resumes.data?.length === 0 && (
         <EmptyState className="bg-surface">
           <Icon name="file" className="mx-auto mb-2 size-7 text-accent" />
           <h2 className="mb-1 font-serif text-xl font-semibold text-zinc-900">
-            Your first resume starts here
+            Your first CV starts here
           </h2>
           Give it a name above. You can edit the copy freely without changing your{" "}
           <Link to="/profile" className="text-accent underline">
@@ -62,14 +62,14 @@ function ResumesPage() {
             <h2 className="font-serif text-xl font-semibold tracking-tight">Your library</h2>
             <Input
               type="search"
-              aria-label="Filter resumes"
+              aria-label="Filter CVs"
               className="max-w-64"
-              placeholder="Find a resume by name…"
+              placeholder="Find a CV by name…"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
             />
           </div>
-          {visible?.length === 0 && <EmptyState>No resumes match that name.</EmptyState>}
+          {visible?.length === 0 && <EmptyState>No CVs match that name.</EmptyState>}
           <ul className="divide-y divide-zinc-200 border-y border-zinc-200">
             {visible?.map((resume) => (
               <li

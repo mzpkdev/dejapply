@@ -16,7 +16,7 @@ function ResumePage() {
   return (
     <main key={id} className="page-width flex max-w-[110rem] flex-col gap-4 py-6">
       <Link to="/resumes" className="text-sm text-zinc-500 hover:text-zinc-900">
-        ← All resumes
+        ← All CVs
       </Link>
       {resume.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       {resume.isError && <ErrorMessage>{String(resume.error)}</ErrorMessage>}

@@ -114,7 +114,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
       {blocker.status === "blocked" && (
         <UnsavedChangesDialog
           open
-          description="This resume has unsaved changes. Leave without saving?"
+          description="This CV has unsaved changes. Leave without saving?"
           onStay={blocker.reset}
           onLeave={blocker.proceed}
         />
@@ -144,7 +144,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             onClick={() =>
               save.mutate(current, {
                 onSuccess: () => {
-                  toaster.success({ title: "Resume saved." });
+                  toaster.success({ title: "CV saved." });
                 },
               })
             }
@@ -198,10 +198,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
               }}
             />
           </div>
-          <section
-            aria-label="Resume"
-            className="flex flex-col gap-3 border-t border-zinc-200 pt-4"
-          >
+          <section aria-label="CV" className="flex flex-col gap-3 border-t border-zinc-200 pt-4">
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
               <TextField label="Name" value={current.name} onChange={(name) => edit({ name })} />
               <TemplateSelect

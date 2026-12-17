@@ -25,7 +25,7 @@ export function ResumePreview({ content, template }: { content: ResumeContent; t
           Preview failed: {String(html.error)}
         </ErrorMessage>
       )}
-      {html.data !== undefined && <ScaledFrame html={html.data} title="Resume preview" />}
+      {html.data !== undefined && <ScaledFrame html={html.data} title="CV preview" />}
       {html.isPending && <p className="py-6 text-sm text-zinc-500">Rendering…</p>}
     </div>
   );
