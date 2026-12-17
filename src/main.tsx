@@ -18,10 +18,7 @@ declare module "@tanstack/react-router" {
 }
 
 // The Rust side emits this when the MCP server changes the database.
-// Keep comparisons current without sending a fresh search to external job boards.
-void listen("db-changed", () =>
-  queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "board" }),
-);
+void listen("db-changed", () => queryClient.invalidateQueries());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

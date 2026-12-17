@@ -1,6 +1,6 @@
 use dejapply_core::{
     AppInfo, Application, ApplicationSummary, Basics, JobBoard, NewResume, NewTimelineEvent,
-    Origin, Position, PositionGroup, PositionPage, Profile, ProfileItem, ProfileSection, Resume,
+    Origin, PositionQuery, PositionResults, Profile, ProfileItem, ProfileSection, Resume,
     ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate, SearchQuery, Store, TemplateInfo,
     TimelineEvent,
 };
@@ -241,21 +241,38 @@ pub async fn save_resume_pdf(
 // Available positions
 
 #[tauri::command]
-pub async fn search_positions(
+pub async fn sync_positions(
+    state: State<'_, AppState>,
     board: JobBoard,
     keyword: String,
     remote: bool,
     page: u32,
-) -> Result<PositionPage, String> {
-    crate::positions::search(board, &keyword, remote, page).await
+    background: bool,
+) -> Result<(), String> {
+    if background
+        && !with_store(&state, |store| store.board_due(board)).map_err(|e| e.to_string())?
+    {
+        return Ok(());
+    }
+    // Never hold the journal lock while waiting for a website.
+    let results = crate::positions::search(board, &keyword, remote, page).await?;
+    with_store(&state, |store| {
+        store.save_positions(board, &keyword, remote, page, results)
+    })
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn group_positions(
+pub async fn list_positions(
     state: State<'_, AppState>,
-    listings: Vec<Position>,
-) -> CommandResult<Vec<PositionGroup>> {
-    with_store(&state, |store| store.group_positions(listings))
+    query: PositionQuery,
+) -> CommandResult<PositionResults> {
+    with_store(&state, |store| store.positions(&query))
+}
+
+#[tauri::command]
+pub fn dismiss_position(state: State<'_, AppState>, id: i64, dismissed: bool) -> CommandResult<()> {
+    with_store(&state, |store| store.dismiss_position(id, dismissed))
 }
 
 #[tauri::command]

@@ -1,18 +1,19 @@
-//! Public listings are transient. Comparing them with the journal never records an application.
+//! Incremental job board imports. Only local journal records count as applications.
 use std::collections::{HashMap, HashSet};
 
+use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, named_params, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::normalize::{company_key, fold, title_key, url_key};
-use crate::{Result, SalaryRange, Store, WorkMode};
+use crate::normalize::{company_key, fold, title_key};
+use crate::{Error, Result, SalaryRange, Store, WorkMode, time};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum JobBoard {
-    NoFluffJobs,
-    JustJoinIt,
+text_enum! {
+    JobBoard {
+        NoFluffJobs => "no_fluff_jobs",
+        JustJoinIt => "just_join_it",
+    }
 }
 
 impl JobBoard {
@@ -54,11 +55,10 @@ pub struct Position {
     pub seniority: Vec<String>,
     pub skills: Vec<String>,
     pub salary: Option<SalaryRange>,
+    pub expires_at: Option<String>,
 }
 
-#[derive(Debug, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
+#[derive(Debug)]
 pub struct PositionPage {
     pub listings: Vec<Position>,
     pub has_more: bool,
@@ -68,6 +68,12 @@ pub struct PositionPage {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PositionGroup {
+    pub id: i64,
+    pub first_seen: String,
+    pub last_seen: String,
+    pub salary_changed_at: Option<String>,
+    pub dismissed: bool,
+    pub expired: bool,
     pub listings: Vec<Position>,
     pub applied_id: Option<i64>,
     pub similar_id: Option<i64>,
@@ -75,7 +81,7 @@ pub struct PositionGroup {
 
 // Preserve seniority and punctuation (C, C# and C++ are different jobs). Never
 // collapse two distinct IDs from one board just because their descriptions match.
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Serialize)]
 struct GroupKey {
     employer: String,
     title: String,
@@ -114,34 +120,337 @@ fn group_key(p: &Position) -> Option<GroupKey> {
     })
 }
 
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BoardSync {
+    pub board: JobBoard,
+    pub last_success: String,
+    pub page: u32,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PositionQuery {
+    pub keyword: String,
+    pub remote: bool,
+    pub board: Option<JobBoard>,
+    pub view: PositionView,
+    pub limit: u32,
+}
+
+#[derive(Debug, Default, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PositionView {
+    #[default]
+    Available,
+    New,
+    NotApplied,
+    SalaryChanged,
+    Dismissed,
+    Expired,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PositionResults {
+    pub groups: Vec<PositionGroup>,
+    pub total: u32,
+    pub syncs: Vec<BoardSync>,
+}
+
+fn new_position(tx: &Transaction<'_>, dismissed: bool) -> Result<i64> {
+    tx.execute("INSERT INTO positions (dismissed) VALUES (?)", [dismissed])?;
+    Ok(tx.last_insert_rowid())
+}
+
+// Revisit only fingerprints affected by this import. A new same-board opening
+// makes a previous pair ambiguous, so split it and preserve the dismissal.
+fn reconcile(tx: &Transaction<'_>, key: &str) -> Result<()> {
+    let mut statement = tx.prepare_cached(
+        "SELECT l.id, l.board, p.id, p.dismissed FROM position_listings l
+         JOIN positions p ON p.id=l.position_id WHERE l.match_key=? ORDER BY p.id, l.id",
+    )?;
+    let rows = statement
+        .query_map([key], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, bool>(3)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let Some(&(_, _, first, _)) = rows.first() else {
+        return Ok(());
+    };
+    let mut boards = HashSet::new();
+    if rows.iter().all(|(_, board, _, _)| boards.insert(board)) {
+        if rows.iter().any(|r| r.2 != first) {
+            let dismissed = rows.iter().any(|r| r.3);
+            tx.execute(
+                "UPDATE positions SET dismissed=? WHERE id=?",
+                params![dismissed, first],
+            )?;
+            tx.execute(
+                "UPDATE position_listings SET position_id=? WHERE match_key=?",
+                params![first, key],
+            )?;
+            for (_, _, id, _) in rows {
+                if id != first {
+                    tx.execute("DELETE FROM positions WHERE id=?", [id])?;
+                }
+            }
+        }
+    } else {
+        let mut seen = HashSet::new();
+        for (listing, _, id, dismissed) in rows {
+            if !seen.insert(id) {
+                let fresh = new_position(tx, dismissed)?;
+                tx.execute(
+                    "UPDATE position_listings SET position_id=? WHERE id=?",
+                    [fresh, listing],
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Store {
-    /// Read only matching keys, once per batch. A company/title match is a hint, never proof.
-    pub fn group_positions(&self, listings: Vec<Position>) -> Result<Vec<PositionGroup>> {
-        let mut urls = HashMap::new();
-        let mut ids = HashMap::new();
+    /// Avoid repeating a successful background request when the page is reopened.
+    pub fn board_due(&self, board: JobBoard) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM position_syncs WHERE board=? AND keyword='' AND remote=0
+             AND unixepoch(last_success) > unixepoch('now') - 180)",
+            [board], |row| row.get(0),
+        )?)
+    }
+
+    pub fn save_positions(
+        &mut self,
+        board: JobBoard,
+        keyword: &str,
+        remote: bool,
+        page: u32,
+        result: PositionPage,
+    ) -> Result<()> {
+        self.import_positions(board, keyword, remote, page, result, &time::now())
+    }
+
+    fn import_positions(
+        &mut self,
+        board: JobBoard,
+        keyword: &str,
+        remote: bool,
+        page: u32,
+        result: PositionPage,
+        now: &str,
+    ) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let keyword = keyword.trim().to_lowercase();
+        let mut affected = HashSet::new();
+        let mut seen_ids = HashSet::new();
+        let mut seen_slugs = HashSet::new();
+        for item in result.listings {
+            if item.board != board
+                || item.external_id.is_empty()
+                || board.posting_url(&item.slug).is_none()
+            {
+                return Err(Error::invalid("Invalid job listing"));
+            }
+            if !seen_ids.insert(item.external_id.clone()) || !seen_slugs.insert(item.slug.clone()) {
+                continue;
+            }
+            let key = group_key(&item)
+                .map(|key| serde_json::to_string(&key))
+                .transpose()?;
+            let mut lookup = tx.prepare_cached(
+                "SELECT id, position_id, match_key, payload FROM position_listings
+                 WHERE board=?1 AND (external_id=?2 OR slug=?3)
+                 ORDER BY external_id=?2 DESC LIMIT 1",
+            )?;
+            let old = lookup
+                .query_row(params![board, item.external_id, item.slug], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, String>(3)?,
+                    ))
+                })
+                .optional()?;
+            let (id, position, changed) = if let Some((id, mut position, old_key, payload)) = old {
+                if old_key != key {
+                    affected.extend(old_key);
+                    affected.extend(key.clone());
+                    // Detach a revised listing before reconciling its old and new peers.
+                    if let Some(dismissed) = tx
+                        .query_row(
+                            "SELECT dismissed FROM positions WHERE id=?1 AND EXISTS
+                         (SELECT 1 FROM position_listings WHERE position_id=?1 AND id<>?2)",
+                            params![position, id],
+                            |r| r.get::<_, bool>(0),
+                        )
+                        .optional()?
+                    {
+                        position = new_position(&tx, dismissed)?;
+                    }
+                }
+                let previous: Position = serde_json::from_str(&payload)?;
+                (Some(id), position, previous.salary != item.salary)
+            } else {
+                affected.extend(key.clone());
+                (None, new_position(&tx, false)?, false)
+            };
+            let text = format!(
+                "{} {} {} {} {}",
+                item.title,
+                item.company,
+                item.cities.join(" "),
+                item.skills.join(" "),
+                item.seniority.join(" ")
+            )
+            .to_lowercase();
+            let mut upsert = tx.prepare_cached(
+                "INSERT INTO position_listings
+                 (id, position_id, board, external_id, slug, match_key, company_key, title_key,
+                  search_text, remote, payload, first_seen, last_seen, salary_changed_at, expires_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12,?13,?14)
+                 ON CONFLICT(id) DO UPDATE SET position_id=excluded.position_id,
+                 external_id=excluded.external_id, slug=excluded.slug, match_key=excluded.match_key,
+                 company_key=excluded.company_key, title_key=excluded.title_key, search_text=excluded.search_text,
+                 remote=excluded.remote, payload=excluded.payload, last_seen=excluded.last_seen,
+                 expires_at=excluded.expires_at, salary_changed_at=coalesce(excluded.salary_changed_at, salary_changed_at)
+                 RETURNING id",
+            )?;
+            let listing_id: i64 = upsert.query_row(
+                params![
+                    id,
+                    position,
+                    board,
+                    item.external_id,
+                    item.slug,
+                    key,
+                    company_key(&item.company),
+                    title_key(&item.title),
+                    text,
+                    item.work_mode == Some(WorkMode::Remote),
+                    serde_json::to_string(&item)?,
+                    now,
+                    changed.then_some(now),
+                    item.expires_at,
+                ],
+                |row| row.get(0),
+            )?;
+            if !keyword.is_empty() {
+                tx.execute(
+                    "INSERT OR IGNORE INTO listing_keywords(keyword,listing_id) VALUES (?,?)",
+                    params![keyword, listing_id],
+                )?;
+            }
+        }
+        for key in affected {
+            reconcile(&tx, &key)?;
+        }
+        // A refresh of page one shouldn't reset the backfill cursor.
+        tx.execute(
+            "INSERT INTO position_syncs(board, keyword, remote, last_success, page, has_more)
+             VALUES (?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(board,keyword,remote) DO UPDATE SET last_success=excluded.last_success,
+             page=max(page,excluded.page), has_more=CASE WHEN excluded.page>=page THEN excluded.has_more ELSE has_more END",
+            params![board,keyword,remote,now,page,result.has_more],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn dismiss_position(&self, id: i64, dismissed: bool) -> Result<()> {
+        if self.conn.execute(
+            "UPDATE positions SET dismissed=? WHERE id=?",
+            params![dismissed, id],
+        )? == 0
+        {
+            return Err(Error::NotFound {
+                what: "position",
+                id,
+            });
+        }
+        Ok(())
+    }
+}
+
+fn posting_identity(url_key: &str) -> Option<(JobBoard, &str)> {
+    // Journal URL keys already omit schemes, www., trailing slashes and tracking parameters.
+    for (prefix, board) in [
+        ("nofluffjobs.com/pl/job/", JobBoard::NoFluffJobs),
+        ("nofluffjobs.com/job/", JobBoard::NoFluffJobs),
+        ("justjoin.it/job-offer/", JobBoard::JustJoinIt),
+    ] {
+        if let Some(slug) = url_key.strip_prefix(prefix) {
+            return Some((board, slug));
+        }
+    }
+    None
+}
+
+impl Store {
+    /// Compare compact metadata against the journal, decoding full listings only for visible rows.
+    pub fn positions(&self, query: &PositionQuery) -> Result<PositionResults> {
+        let tx = self.conn.unchecked_transaction()?;
+        let keyword = query.keyword.trim().to_lowercase();
+        let mut sync_statement = tx.prepare(
+            "SELECT board,last_success,page,has_more FROM position_syncs WHERE keyword=? AND remote=?",
+        )?;
+        let syncs = sync_statement
+            .query_map(params![keyword, query.remote], |row| {
+                Ok(BoardSync {
+                    board: row.get(0)?,
+                    last_success: row.get(1)?,
+                    page: row.get(2)?,
+                    has_more: row.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        // Find existing applications via the boards' unique indexes. Searching
+        // a large collection never needs to parse a URL for every saved job.
+        let mut applied = HashMap::<i64, i64>::new();
         let mut roles = HashMap::new();
-        let mut statement = self.conn.prepare(
+        let mut by_url =
+            tx.prepare("SELECT position_id FROM position_listings WHERE board=? AND slug=?")?;
+        let mut by_id = tx
+            .prepare("SELECT position_id FROM position_listings WHERE board=? AND external_id=?")?;
+        let mut statement = tx.prepare(
             "SELECT id, url_key, source, external_id, company_key, agency_key, title_key
              FROM applications ORDER BY applied_on, id",
         )?;
         let mut rows = statement.query([])?;
         while let Some(row) = rows.next()? {
             let id: i64 = row.get(0)?;
-            if let Some(url) = row.get::<_, Option<String>>(1)? {
-                // Both the international and Polish links point to the same posting.
-                let key = match url.strip_prefix("nofluffjobs.com/job/") {
-                    Some(slug) => format!("nofluffjobs.com/pl/job/{slug}"),
-                    None => url,
-                };
-                urls.insert(key, id);
+            if let Some(url) = row.get::<_, Option<String>>(1)?
+                && let Some((board, slug)) = posting_identity(&url)
+                && let Some(position) = by_url
+                    .query_row(params![board, slug], |r| r.get(0))
+                    .optional()?
+            {
+                applied.insert(position, id);
             }
             if let Some(board) = row
                 .get::<_, Option<String>>(2)?
                 .as_deref()
                 .and_then(JobBoard::from_source)
                 && let Some(external) = row.get::<_, Option<String>>(3)?
+                && let Some(position) = by_id
+                    .query_row(params![board, external], |r| r.get(0))
+                    .optional()?
             {
-                ids.insert((board, external), id);
+                applied.insert(position, id);
             }
             for column in [4, 5] {
                 if let Some(company) = row.get::<_, Option<String>>(column)? {
@@ -150,46 +459,57 @@ impl Store {
             }
         }
 
-        let mut groups: Vec<PositionGroup> = Vec::new();
-        let mut seen_ids = HashSet::new();
-        let mut seen_urls = HashSet::new();
-        let mut candidates: HashMap<GroupKey, Vec<usize>> = HashMap::new();
-        for p in listings {
-            let Some(url) = p.board.posting_url(&p.slug) else {
-                continue;
-            };
-            let url = url_key(&url);
-            let id = (p.board, p.external_id.clone());
-            if !seen_ids.insert(id.clone()) || !seen_urls.insert(url.clone()) {
-                continue;
+        let excluded = if matches!(query.view, PositionView::NotApplied) {
+            serde_json::to_string(&applied.keys().collect::<Vec<_>>())?
+        } else {
+            "[]".into()
+        };
+        let mut stmt = tx.prepare(include_str!("positions.sql"))?;
+        let dismissed = matches!(query.view, PositionView::Dismissed);
+        let expired = matches!(query.view, PositionView::Expired);
+        let mut rows = stmt.query(named_params! {
+            ":now": time::now(),
+            ":board": query.board,
+            ":remote": query.remote,
+            ":keyword": keyword,
+            ":include_expired": expired || dismissed,
+            ":dismissed": dismissed,
+            ":expired": expired,
+            ":recent": matches!(query.view, PositionView::New),
+            ":salary_changed": matches!(query.view, PositionView::SalaryChanged),
+            ":excluded": excluded,
+            ":rows": query.limit.max(1),
+        })?;
+        let mut total = 0;
+        let mut groups = Vec::<PositionGroup>::new();
+        while let Some(row) = rows.next()? {
+            let id: i64 = row.get(0)?;
+            if groups.last().is_none_or(|g| g.id != id) {
+                groups.push(PositionGroup {
+                    id,
+                    first_seen: row.get(1)?,
+                    last_seen: row.get(2)?,
+                    salary_changed_at: row.get(3)?,
+                    dismissed: row.get(4)?,
+                    expired: row.get(5)?,
+                    listings: vec![],
+                    applied_id: applied.get(&id).copied(),
+                    similar_id: None,
+                });
             }
-            let applied = urls.get(&url).or_else(|| ids.get(&id)).copied();
-            let similar = roles
-                .get(&(company_key(&p.company), title_key(&p.title)))
-                .copied();
-            if let Some(key) = group_key(&p) {
-                candidates.entry(key).or_default().push(groups.len());
-            }
-            groups.push(PositionGroup {
-                listings: vec![p],
-                applied_id: applied,
-                similar_id: similar,
-            });
+            let group = groups.last_mut().unwrap();
+            total = row.get(6)?;
+            let role = (row.get::<_, String>(7)?, row.get::<_, String>(8)?);
+            group.similar_id = group.similar_id.or_else(|| roles.get(&role).copied());
+            group
+                .listings
+                .push(serde_json::from_str(&row.get::<_, String>(9)?)?);
         }
-        // An ambiguous many-to-one match should not pair two arbitrary openings.
-        for indices in candidates.values() {
-            if let &[first, second] = indices.as_slice() {
-                let (before, after) = groups.split_at_mut(second);
-                let (a, b) = (&mut before[first], &mut after[0]);
-                if a.listings[0].board != b.listings[0].board {
-                    a.listings.append(&mut b.listings);
-                    a.applied_id = a.applied_id.or(b.applied_id);
-                    a.similar_id = a.similar_id.or(b.similar_id);
-                }
-            }
-        }
-        groups.retain(|group| !group.listings.is_empty());
-        Ok(groups)
+        Ok(PositionResults {
+            groups,
+            total,
+            syncs,
+        })
     }
 }
 
@@ -210,35 +530,150 @@ mod tests {
             seniority: vec!["Senior".into()],
             skills: vec![],
             salary: None,
+            expires_at: None,
         }
     }
 
     #[test]
-    fn collapse_repeats_keep_cross_board_links_and_separate_ambiguous_jobs() -> Result<()> {
-        let (_dir, store) = temp_store();
+    fn distinguish_exact_postings_from_similar_history() -> Result<()> {
+        for (board, id, applied) in [
+            (JobBoard::NoFluffJobs, "1", true),
+            (JobBoard::NoFluffJobs, "abc", true),
+            (JobBoard::JustJoinIt, "abc", false),
+        ] {
+            let (_dir, mut store) = temp_store();
+            let saved = store
+                .record_application(
+                    NewApplication {
+                        company: Some("Acme".into()),
+                        title: "C++ Developer".into(),
+                        posting_url: Some(
+                            "https://nofluffjobs.com/job/acme-technical-1?ref=mail".into(),
+                        ),
+                        source: Some("No Fluff Jobs".into()),
+                        external_id: Some("abc".into()),
+                        ..Default::default()
+                    },
+                    false,
+                    Origin::Mcp,
+                )?
+                .application
+                .unwrap();
+            let q = PositionQuery {
+                limit: 50,
+                board: Some(board),
+                ..Default::default()
+            };
+            let item = listing(board, id);
+            store.save_positions(board, "", false, 1, page(vec![item]))?;
+            let result = store.positions(&q)?;
+            let groups = result.groups;
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].applied_id, applied.then_some(saved.id));
+            let excluded = store.positions(&PositionQuery {
+                view: PositionView::NotApplied,
+                ..q
+            })?;
+            assert_eq!(excluded.total, u32::from(!applied));
+            if !applied {
+                assert_eq!(groups[0].similar_id, Some(saved.id));
+            }
+        }
+        Ok(())
+    }
+
+    fn page(listings: Vec<Position>) -> PositionPage {
+        PositionPage {
+            listings,
+            has_more: true,
+        }
+    }
+
+    fn query(view: PositionView) -> PositionQuery {
+        PositionQuery {
+            limit: 50,
+            view,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn imports_are_incremental_across_restarts() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let data = store.data_dir().clone();
+        let board = JobBoard::NoFluffJobs;
+        let mut a = listing(board, "one");
+        let first = "2024-01-01T00:00:00Z";
+        let last = "2024-01-02T00:00:00Z";
+        store.import_positions(board, "", false, 1, page(vec![a.clone(), a.clone()]), first)?;
+        let before = store.positions(&query(PositionView::Available))?;
+        assert_eq!(before.total, 1);
+        let id = before.groups[0].id;
+        store.dismiss_position(id, true)?;
+        drop(store);
+        let mut store = Store::open(data)?;
+        a.salary = Some(SalaryRange {
+            contract: crate::Contract::B2b,
+            min: Some(100),
+            max: None,
+            currency: "PLN".into(),
+            period: crate::PayPeriod::Hour,
+        });
+        a.slug = "new-slug".into();
+        store.import_positions(
+            board,
+            "",
+            false,
+            2,
+            page(vec![a.clone(), listing(board, "two")]),
+            last,
+        )?;
+        store.save_positions(board, "", false, 1, page(vec![]))?;
+        assert!(!store.board_due(board)?);
+        let active = store.positions(&query(PositionView::Available))?;
+        assert_eq!(active.total, 1);
+        assert_eq!(active.syncs[0].page, 2);
+        let hidden = store.positions(&query(PositionView::Dismissed))?;
+        assert_eq!(hidden.groups[0].id, id);
+        assert_eq!(hidden.groups[0].first_seen, first);
+        assert_eq!(hidden.groups[0].last_seen, last);
+        assert_eq!(hidden.groups[0].listings[0].slug, "new-slug");
+        store.dismiss_position(id, false)?;
+        a.external_id = "revised-id".into();
+        store.save_positions(board, "database", false, 1, page(vec![a]))?;
+        let limited = store.positions(&PositionQuery {
+            limit: 1,
+            ..query(PositionView::Available)
+        })?;
+        assert_eq!(limited.total, 2);
+        assert_eq!(limited.groups.len(), 1);
+        let changed = store.positions(&query(PositionView::SalaryChanged))?;
+        assert_eq!(changed.total, 1);
+        assert_eq!(changed.groups[0].salary_changed_at.as_deref(), Some(last));
+        assert_eq!(store.positions(&query(PositionView::New))?.total, 0);
+        let q = PositionQuery {
+            keyword: "Database".into(),
+            ..query(PositionView::Available)
+        };
+        assert_eq!(store.positions(&q)?.total, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn match_across_runs_but_split_ambiguous_jobs() -> Result<()> {
+        let (_dir, mut store) = temp_store();
         let a = listing(JobBoard::NoFluffJobs, "1");
         let mut b = listing(JobBoard::JustJoinIt, "1");
         b.company = "ACME Sp. z o.o.".into();
         b.cities = vec!["Gdansk".into()];
         b.seniority = vec!["senior".into()];
-        let same_url = Position {
-            external_id: "other".into(),
-            ..a.clone()
-        };
-        let same_id = Position {
-            slug: "alias".into(),
-            ..a.clone()
-        };
-        let grouped = store.group_positions(vec![a.clone(), same_url, same_id, b.clone()])?;
-        assert_eq!(grouped.len(), 1);
-        assert_eq!(grouped[0].listings.len(), 2);
-        let another = listing(JobBoard::NoFluffJobs, "2");
-        assert_eq!(
-            store
-                .group_positions(vec![a.clone(), another, b.clone()])?
-                .len(),
-            3
-        );
+        let q = query(PositionView::Available);
+        store.save_positions(a.board, "", false, 1, page(vec![a.clone()]))?;
+        store.save_positions(b.board, "", false, 1, page(vec![b.clone()]))?;
+        let results = store.positions(&q)?;
+        assert_eq!(results.total, 1);
+        assert_eq!(results.groups[0].listings.len(), 2);
+        assert_eq!(store.positions(&query(PositionView::New))?.total, 1);
         for different in [
             Position {
                 title: "C# Developer".into(),
@@ -254,45 +689,45 @@ mod tests {
             },
             Position {
                 work_mode: Some(WorkMode::Onsite),
-                ..b
+                ..b.clone()
             },
         ] {
-            assert_eq!(store.group_positions(vec![a.clone(), different])?.len(), 2);
+            store.save_positions(b.board, "", false, 1, page(vec![different]))?;
+            assert_eq!(store.positions(&q)?.total, 2);
+            store.save_positions(b.board, "", false, 1, page(vec![b.clone()]))?;
+            assert_eq!(store.positions(&q)?.total, 1);
         }
+        store.save_positions(a.board, "", false, 2, page(vec![listing(a.board, "2")]))?;
+        assert_eq!(store.positions(&q)?.total, 3);
         Ok(())
     }
 
     #[test]
-    fn distinguish_exact_postings_from_similar_history() -> Result<()> {
+    fn failed_import_rolls_back_and_only_confirmed_expiries_are_hidden() -> Result<()> {
         let (_dir, mut store) = temp_store();
-        let saved = store
-            .record_application(
-                NewApplication {
-                    company: Some("Acme".into()),
-                    title: "C++ Developer".into(),
-                    posting_url: Some(
-                        "https://nofluffjobs.com/job/acme-technical-1?ref=mail".into(),
-                    ),
-                    source: Some("No Fluff Jobs".into()),
-                    external_id: Some("abc".into()),
-                    ..Default::default()
-                },
-                false,
-                Origin::Mcp,
-            )?
-            .application
-            .unwrap();
-        for (board, id, applied) in [
-            (JobBoard::NoFluffJobs, "1", true),
-            (JobBoard::NoFluffJobs, "abc", true),
-            (JobBoard::JustJoinIt, "abc", false),
-        ] {
-            let groups = store.group_positions(vec![listing(board, id)])?;
-            assert_eq!(groups[0].applied_id, applied.then_some(saved.id));
-            if !applied {
-                assert_eq!(groups[0].similar_id, Some(saved.id));
-            }
-        }
+        let board = JobBoard::JustJoinIt;
+        let a = listing(board, "1");
+        store.save_positions(board, "", false, 1, page(vec![a.clone()]))?;
+        let mut bad = listing(board, "3");
+        bad.slug = "../invalid".into();
+        assert!(
+            store
+                .save_positions(board, "", false, 2, page(vec![listing(board, "2"), bad]))
+                .is_err()
+        );
+        let q = query(PositionView::Available);
+        let result = store.positions(&q)?;
+        assert_eq!(result.total, 1);
+        assert_eq!(result.syncs[0].page, 1);
+        let expired = Position {
+            expires_at: Some("2020-03-01T00:00:00Z".into()),
+            ..a.clone()
+        };
+        store.save_positions(board, "", false, 1, page(vec![expired]))?;
+        assert_eq!(store.positions(&q)?.total, 0);
+        assert_eq!(store.positions(&query(PositionView::Expired))?.total, 1);
+        store.save_positions(board, "", false, 1, page(vec![a]))?;
+        assert_eq!(store.positions(&q)?.total, 1);
         Ok(())
     }
 }

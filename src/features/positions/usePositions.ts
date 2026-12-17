@@ -1,73 +1,104 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import type { JobBoard } from "../../bindings/JobBoard.ts";
+import type { PositionQuery } from "../../bindings/PositionQuery.ts";
 import { commands } from "../../lib/commands.ts";
+import { toaster } from "../../ui-toolkit/index.ts";
 
 export const boardNames = {
   no_fluff_jobs: "No Fluff Jobs",
   just_join_it: "Just Join IT",
 } satisfies Record<JobBoard, string>;
 
-function useBoard(board: JobBoard, keyword: string, remote: boolean) {
+type Request = { keyword: string; remote: boolean; page: number; background: boolean };
+
+function useBoard(board: JobBoard, query: PositionQuery) {
   const client = useQueryClient();
-  const queryKey = ["board", board, keyword, remote];
-  const query = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam }) => commands.searchPositions(board, keyword, remote, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last, _, page) => (last.hasMore ? page + 1 : undefined),
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: false,
+  const key = ["sync", board];
+  const pending = useIsMutating({ mutationKey: key }) > 0;
+  const { mutate, mutateAsync, error, variables } = useMutation({
+    mutationKey: key,
+    scope: { id: board },
     networkMode: "always",
+    mutationFn: ({ keyword, remote, page, background }: Request) =>
+      commands.syncPositions(board, keyword, remote, page, background),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["positions"] }),
   });
-  const pages = query.data?.pages ?? [];
+
+  // Independent timers keep the first page current. Only explicit searches send
+  // keywords to the boards. The store skips a fresh source when reopening.
+  useEffect(() => {
+    let stopped = false;
+    let timer: number;
+    const schedule = () => {
+      if (!stopped) timer = window.setTimeout(refresh, 180_000);
+    };
+    function refresh() {
+      if (client.isMutating({ mutationKey: ["sync", board] })) {
+        schedule();
+        return;
+      }
+      void mutateAsync({ keyword: "", remote: false, page: 1, background: true }).then(
+        schedule,
+        schedule,
+      );
+    }
+    refresh();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [board, client, mutateAsync]);
+
   return {
     board,
-    listings:
-      board === "no_fluff_jobs"
-        ? (pages.at(-1)?.listings ?? [])
-        : pages.flatMap((page) => page.listings),
-    updated: query.dataUpdatedAt,
-    loading: query.isFetching,
-    error: query.error,
-    more: query.hasNextPage,
-    loadMore: () => query.fetchNextPage(),
-    // Start from page one instead of refetching every page the user loaded.
-    refresh: () => client.resetQueries({ queryKey, exact: true }),
+    pending,
+    error: variables?.keyword === query.keyword && variables.remote === query.remote ? error : null,
+    retry: () => variables && mutate({ ...variables, background: false }),
+    mutate,
   };
 }
 
-export function usePositions(keyword: string, remote: boolean) {
-  const nfj = useBoard("no_fluff_jobs", keyword, remote);
-  const jj = useBoard("just_join_it", keyword, remote);
-  const boards = [nfj, jj];
-  const groups = useQuery({
-    queryKey: ["positions", keyword, remote, nfj.updated, jj.updated],
-    queryFn: () => {
-      // Keep the boards' own ranking and give each a place at the top.
-      const listings = [];
-      for (let i = 0; i < Math.max(nfj.listings.length, jj.listings.length); i++) {
-        const a = nfj.listings[i];
-        const b = jj.listings[i];
-        if (a) listings.push(a);
-        if (b) listings.push(b);
-      }
-      return commands.groupPositions(listings);
-    },
-    enabled: boards.some((b) => b.updated > 0),
-    // Keep the table mounted while comparing another page so scroll position survives.
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === keyword &&
-      query.queryKey[2] === remote &&
-      boards.some((b) => b.updated > 0)
+export function usePositions(query: PositionQuery) {
+  const client = useQueryClient();
+  const results = useQuery({
+    queryKey: ["positions", query.keyword, query.board, query.remote, query.view, query.limit],
+    placeholderData: (previous, previousQuery) => {
+      const key = previousQuery?.queryKey;
+      return key &&
+        key[1] === query.keyword &&
+        key[2] === query.board &&
+        key[3] === query.remote &&
+        key[4] === query.view
         ? previous
-        : undefined,
-    staleTime: Infinity,
+        : undefined;
+    },
+    queryFn: () => commands.listPositions(query),
     networkMode: "always",
     retry: false,
-    gcTime: 0,
   });
-  return { boards, groups };
+  const nfj = useBoard("no_fluff_jobs", query);
+  const jj = useBoard("just_join_it", query);
+  const boards = [nfj, jj]
+    .filter((b) => !query.board || query.board === b.board)
+    .map((b) => {
+      const sync = results.data?.syncs.find((s) => s.board === b.board);
+      return {
+        ...b,
+        sync,
+        fetch: (page = 1) =>
+          b.mutate({ keyword: query.keyword, remote: query.remote, page, background: false }),
+      };
+    });
+
+  const dismiss = useMutation({
+    networkMode: "always",
+    mutationFn: ({ id, dismissed }: { id: number; dismissed: boolean }) =>
+      commands.dismissPosition(id, dismissed),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["positions"] }),
+    onError: (error) =>
+      toaster.error({ title: "Couldn’t update position", description: String(error) }),
+  });
+  return { boards, results, dismiss };
 }

@@ -14,18 +14,29 @@ app or over MCP and exported to PDF with an HTML + CSS template.
 
 ## Available positions
 
-Open **Positions** to browse the Polish No Fluff Jobs board and Just Join IT. Search sends
-the submitted keywords and remote preference to both public sites. Use the source tabs
-to filter the combined results. **Load more** requests the next page from the selected
-sources. No Fluff Jobs exposes up to five pages of exact matches. **Refresh** starts over
-from the first page. Listings stay in memory and opening one launches your browser.
+Open **Positions** to browse the jobs saved in SQLite, newest discoveries first.
+Typing, choosing a source, and switching filters search your local collection. **Search
+boards** sends the keyword and remote preference to the selected sources. **Refresh**
+checks the first page. **Load more from boards** continues the last page for that search,
+even after restarting the app. No Fluff Jobs exposes up to five pages of exact matches.
 
-Repeated posting IDs or links appear once. When one listing on each board matches on
-employer, title, seniority, work mode and city list (cities ignored for remote work),
-**Possible duplicate** keeps both links together. Ambiguous matches stay separate.
-**Already applied** means a posting URL or board ID matched your journal. **Similar
-application** is a weaker company or agency and title match. These comparisons run locally
-and never create or change applications.
+While Positions is open, the Polish No Fluff Jobs board and Just Join IT each check their
+unfiltered first page in the background every three minutes. A failed request leaves
+saved jobs intact. This is a growing collection of pages you have fetched. A listing
+missing from a later page may still be open. Only a source-provided expiry date moves
+a job to **Expired**, and only once all its listings have expired. Check **Last seen**
+and open the original posting to verify availability.
+
+A repeated board ID or posting link updates a listing in place. **New in 24 hours**
+uses the first time the app saw a position. **Salary changed** includes listings whose
+advertised pay changed after import. **Dismiss** hides a position across refreshes and
+restarts. Use **Dismissed** to restore it.
+
+**Possible duplicate** keeps both links together when one listing per source matches on
+employer, title, seniority, work mode and cities (ignored for remote work). Ambiguous
+matches stay separate. **Already applied** means a posting URL or board ID matched your
+journal. **Similar application** is a weaker employer or agency and title match, so it
+still appears under **Not applied**. Browsing and importing jobs never record applications.
 
 The scrapers read embedded data from public search pages. If either site changes its
 markup, the other board can still show results. To check both live, run

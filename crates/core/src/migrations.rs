@@ -8,6 +8,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_applications.sql"),
     include_str!("../migrations/0002_profile_and_resumes.sql"),
     include_str!("../migrations/0003_retire_timeline_single.sql"),
+    include_str!("../migrations/0004_positions.sql"),
 ];
 
 pub(crate) fn migrate(conn: &mut Connection, migrations: &[&str]) -> Result<u32> {

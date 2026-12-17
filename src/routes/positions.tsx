@@ -1,11 +1,14 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
+import type { JobBoard } from "../bindings/JobBoard.ts";
 import type { Position } from "../bindings/Position.ts";
 import type { PositionGroup } from "../bindings/PositionGroup.ts";
+import type { PositionView } from "../bindings/PositionView.ts";
 import { boardNames, usePositions } from "../features/positions/usePositions.ts";
 import { commands } from "../lib/commands.ts";
 import { formatSalary, workModeLabels } from "../lib/format.ts";
+import { useDebounced } from "../lib/useDebounced.ts";
 import {
   Button,
   ChipGroup,
@@ -13,6 +16,7 @@ import {
   ErrorMessage,
   Icon,
   Input,
+  Select,
   toaster,
 } from "../ui-toolkit/index.ts";
 
@@ -26,7 +30,17 @@ function openPosting(position: Position) {
     );
 }
 
-function PositionRow({ group, board: selectedBoard }: { group: PositionGroup; board: string }) {
+function PositionRow({
+  group,
+  board: selectedBoard,
+  isNew,
+  onDismiss,
+}: {
+  group: PositionGroup;
+  board: JobBoard | null;
+  isNew: boolean;
+  onDismiss: () => void;
+}) {
   const p = group.listings.find((item) => item.board === selectedBoard) ?? group.listings[0]!;
   const paid = group.listings.flatMap(({ salary, board }) =>
     salary ? [{ ...formatSalary(salary), board }] : [],
@@ -35,6 +49,7 @@ function PositionRow({ group, board: selectedBoard }: { group: PositionGroup; bo
     paid.length === group.listings.length &&
     paid.every((pay) => pay.amount === paid[0]?.amount && pay.contract === paid[0]?.contract);
   const applicationId = group.appliedId ?? group.similarId;
+
   const city = p.cities[0];
   const mode = p.workMode && workModeLabels[p.workMode];
   return (
@@ -50,6 +65,9 @@ function PositionRow({ group, board: selectedBoard }: { group: PositionGroup; bo
         </Button>
         <div className="mt-0.5 text-zinc-600">
           {p.company}
+          {isNew && !group.dismissed && !group.expired && (
+            <span className="ml-2 text-xs font-semibold text-sage">New</span>
+          )}
           {applicationId !== null && (
             <Link
               to="/applications/$id"
@@ -92,6 +110,14 @@ function PositionRow({ group, board: selectedBoard }: { group: PositionGroup; bo
             </div>
           </div>
         ))}
+        {group.salaryChangedAt && (
+          <span
+            className="text-xs font-medium text-accent"
+            title={new Date(group.salaryChangedAt).toLocaleString()}
+          >
+            Salary changed
+          </span>
+        )}
       </td>
       <td className="py-3">
         {group.listings.map((item) => (
@@ -110,33 +136,76 @@ function PositionRow({ group, board: selectedBoard }: { group: PositionGroup; bo
           <span className="text-xs text-zinc-500">Possible duplicate</span>
         )}
       </td>
+      <td className="py-3 text-right">
+        <time
+          dateTime={group.lastSeen}
+          className="text-xs text-zinc-500"
+          title={`First seen ${new Date(group.firstSeen).toLocaleString()} · Last seen ${new Date(group.lastSeen).toLocaleString()}`}
+        >
+          {new Date(group.lastSeen).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+        </time>
+        <Button
+          size="xs"
+          variant="ghost"
+          className="ml-auto block"
+          onClick={onDismiss}
+          aria-label={`${group.dismissed ? "Restore" : "Dismiss"} ${p.title} at ${p.company}`}
+        >
+          {group.dismissed ? "Restore" : "Dismiss"}
+        </Button>
+      </td>
     </tr>
   );
 }
 
+const views = {
+  available: "Available",
+  new: "New in 24 hours",
+  not_applied: "Not applied",
+  salary_changed: "Salary changed",
+  dismissed: "Dismissed",
+  expired: "Expired",
+} satisfies Record<PositionView, string>;
+
+function isView(value: string): value is PositionView {
+  return Object.hasOwn(views, value);
+}
+
+function isBoard(value: string): value is JobBoard {
+  return Object.hasOwn(boardNames, value);
+}
+
+const pageSize = 60;
+
 function Positions() {
   const [draft, setDraft] = useState("");
-  const [keyword, setKeyword] = useState("");
+  const keyword = useDebounced(draft.trim(), 180);
   const [remote, setRemote] = useState(false);
-  const [board, setBoard] = useState("all");
-  const { boards, groups } = usePositions(keyword, remote);
-  const busy = boards.some((b) => b.loading) || groups.isFetching;
-  const visibleBoards = boards.filter((b) => board === "all" || b.board === board);
-  const rows = groups.data?.filter(
-    (g) => board === "all" || g.listings.some((p) => p.board === board),
-  );
-  const refresh = () => visibleBoards.forEach((b) => void b.refresh());
-
+  const [board, setBoard] = useState<JobBoard | null>(null);
+  const [view, setView] = useState<PositionView>("available");
+  const [limit, setLimit] = useState(pageSize);
+  const { boards, results, dismiss } = usePositions({ keyword, remote, board, view, limit });
+  const rows = results.data?.groups ?? [];
+  const total = results.data?.total ?? 0;
+  const busy = boards.some((b) => b.pending);
+  const clear = () => {
+    setDraft("");
+    setBoard(null);
+    setRemote(false);
+    setView("available");
+    setLimit(pageSize);
+  };
   return (
     <main className="page-width page-spacing">
       <div className="mb-5 flex items-center justify-between gap-5 [@media(max-height:650px)]:mb-2">
         <h1 className="page-title max-[900px]:text-[2rem]">Available positions</h1>
         <form
-          className="flex w-[43%] max-w-[410px] items-center gap-2"
+          className="flex w-[48%] max-w-[474px] items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (draft.trim() === keyword) refresh();
-            else setKeyword(draft.trim());
+            boards.forEach((b) =>
+              b.mutate({ keyword: draft.trim(), remote, page: 1, background: false }),
+            );
           }}
         >
           <div className="relative flex min-w-0 flex-1 items-center">
@@ -146,33 +215,40 @@ function Positions() {
             />
             <Input
               type="search"
-              aria-label="Search positions"
-              placeholder="Role, skill or company…"
+              aria-label="Filter saved positions"
+              placeholder="Filter saved positions…"
               maxLength={120}
               className="h-10 min-w-0 pl-9 text-base max-[980px]:text-sm"
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setLimit(pageSize);
+                setDraft(event.target.value);
+              }}
             />
           </div>
-          <Button type="submit" variant="primary" disabled={busy && draft.trim() === keyword}>
-            Search
+          <Button
+            type="submit"
+            variant="primary"
+            className="shrink-0 max-[980px]:px-1"
+            disabled={boards.every((b) => b.pending)}
+          >
+            {draft.trim() || remote ? "Search boards" : "Refresh"}{" "}
+            <Icon name="refresh" className="ml-1" />
           </Button>
         </form>
       </div>
-      <div className="flex items-center justify-between border-b border-zinc-200">
+      <div className="flex items-center justify-between gap-2 border-b border-zinc-200">
         <div className="-mb-px">
           <ChipGroup
             label="Job board"
-            value={board}
-            onChange={setBoard}
+            value={board ?? "all"}
+            onChange={(value) => {
+              setLimit(pageSize);
+              setBoard(isBoard(value) ? value : null);
+            }}
             options={[
-              { value: "all", label: "All sources", count: groups.data?.length },
-              ...boards.map((b) => ({
-                value: b.board,
-                label: boardNames[b.board],
-                count: groups.data?.filter((g) => g.listings.some((p) => p.board === b.board))
-                  .length,
-              })),
+              { value: "all", label: "All sources" },
+              ...Object.entries(boardNames).map(([value, label]) => ({ value, label })),
             ]}
           />
         </div>
@@ -182,111 +258,133 @@ function Positions() {
               type="checkbox"
               className="size-3.5 accent-accent"
               checked={remote}
-              onChange={(event) => setRemote(event.target.checked)}
+              onChange={(event) => {
+                setLimit(pageSize);
+                setRemote(event.target.checked);
+              }}
             />
             Remote only
           </label>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="text-sm max-[980px]:text-xs"
-            disabled={busy}
-            onClick={refresh}
-          >
-            <Icon name="refresh" className="mr-1" /> Refresh
-          </Button>
+          <Select
+            label="Show positions"
+            hideLabel
+            size="sm"
+            className="w-36"
+            value={view}
+            onChange={(value) => {
+              setLimit(pageSize);
+              if (isView(value)) setView(value);
+            }}
+            options={Object.entries(views).map(([value, label]) => ({ value, label }))}
+          />
         </div>
       </div>
-      {keyword && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mt-2"
-          aria-label="Clear search"
-          onClick={() => {
-            setKeyword("");
-            setDraft("");
-          }}
-        >
-          Results for “{keyword}” <Icon name="close" />
-        </Button>
-      )}
-      {visibleBoards.map(
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-3 text-xs text-zinc-500">
+        <output>
+          {results.isPending
+            ? "Reading saved positions…"
+            : `${total} position${total === 1 ? "" : "s"}`}
+        </output>
+        <div className="flex flex-wrap gap-x-5">
+          {boards.map((b) => (
+            <span key={b.board}>
+              {boardNames[b.board]} ·{" "}
+              {b.pending ? (
+                "Updating…"
+              ) : b.error ? (
+                "Update failed"
+              ) : b.sync ? (
+                <time
+                  dateTime={b.sync.lastSuccess}
+                  title={new Date(b.sync.lastSuccess).toLocaleString()}
+                >
+                  Updated{" "}
+                  {new Date(b.sync.lastSuccess).toLocaleString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </time>
+              ) : (
+                "Not searched yet"
+              )}
+            </span>
+          ))}
+        </div>
+      </div>
+      {boards.map(
         (b) =>
           b.error && (
             <ErrorMessage key={b.board} className="my-3" role="alert">
               {boardNames[b.board]} · {String(b.error)}{" "}
-              <Button
-                variant="link"
-                size="xs"
-                onClick={() => void (b.more ? b.loadMore() : b.refresh())}
-              >
+              <Button variant="link" size="xs" onClick={b.retry} disabled={b.pending}>
                 Try again
               </Button>
             </ErrorMessage>
           ),
       )}
-      {groups.error && <ErrorMessage role="alert">{String(groups.error)}</ErrorMessage>}
-      {busy && (
-        <output className="my-3 block text-sm text-zinc-500 motion-safe:animate-pulse">
-          Finding positions…
-        </output>
-      )}
-      {!busy && rows?.length === 0 && visibleBoards.some((b) => !b.error) && (
+      {results.error && <ErrorMessage role="alert">{String(results.error)}</ErrorMessage>}
+      {results.data && !rows.length && (
         <EmptyState>
           <h2 className="mb-1 font-serif text-xl font-semibold text-zinc-900">
-            No matching positions
+            {busy ? "Looking for positions…" : "No matching saved positions"}
           </h2>
-          <Button
-            variant="link"
-            onClick={() => {
-              setKeyword("");
-              setDraft("");
-              setBoard("all");
-              setRemote(false);
-            }}
-          >
-            Clear search and filters
-          </Button>
+          {!busy && (draft.trim() || remote) && (
+            <p>Use Search boards to find more listings online.</p>
+          )}
+          {(draft || remote || board || view !== "available") && (
+            <Button variant="link" onClick={clear}>
+              Clear search and filters
+            </Button>
+          )}
         </EmptyState>
       )}
-      {rows && rows.length > 0 && (
+      {rows.length > 0 && (
         <table className="w-full table-fixed text-left">
           <thead className="border-b border-zinc-200 text-xs text-zinc-500">
             <tr className="h-11">
               <th className="pl-2 font-medium">Position & company</th>
-              <th className="w-[14%] font-medium">Location</th>
-              <th className="w-[19%] font-medium">Level & skills</th>
-              <th className="w-[22%] font-medium">Salary</th>
-              <th className="w-[15%] font-medium">Source</th>
+              <th className="w-[12%] font-medium">Location</th>
+              <th className="w-[17%] font-medium">Level & skills</th>
+              <th className="w-[20%] font-medium">Salary</th>
+              <th className="w-[14%] font-medium">Source</th>
+              <th className="w-[9%] text-right font-medium">Last seen</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200/70">
             {rows.map((group) => (
               <PositionRow
-                key={group.listings[0]!.board + group.listings[0]!.slug}
+                key={group.id}
                 group={group}
+                isNew={results.dataUpdatedAt - Date.parse(group.firstSeen) < 86_400_000}
                 board={board}
+                onDismiss={() => dismiss.mutate({ id: group.id, dismissed: !group.dismissed })}
               />
             ))}
           </tbody>
         </table>
       )}
-      {visibleBoards.some((b) => b.more) && (
-        <div className="mt-3 flex justify-center border-t border-zinc-200 pt-3">
+      <div className="mt-3 flex justify-center gap-4">
+        {total > rows.length && (
+          <Button variant="primary" onClick={() => setLimit(limit + pageSize)}>
+            Show more saved positions <Icon name="arrowDown" />
+          </Button>
+        )}
+        {view !== "dismissed" && view !== "expired" && boards.some((b) => b.sync?.hasMore) && (
           <Button
-            variant="primary"
+            variant="secondary"
             disabled={busy}
             onClick={() =>
-              visibleBoards.forEach((b) => {
-                if (b.more) void b.loadMore();
+              boards.forEach((b) => {
+                if (b.sync?.hasMore) b.fetch(b.sync.page + 1);
               })
             }
           >
-            Load more <Icon name="arrowDown" />
+            Load more from boards <Icon name="arrowDown" />
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </main>
   );
 }

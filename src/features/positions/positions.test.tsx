@@ -25,24 +25,41 @@ const role: Position = {
   seniority: ["Senior"],
   skills: ["TypeScript"],
   salary: null,
+  expiresAt: null,
 };
 
-test("positions survive a board failure, load cumulative results once and refresh independently of the journal", async () => {
+test("saved positions stay usable during a slow or failed sync, and local filters do not scrape", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   notifyManager.setScheduler(queueMicrotask);
-  const search = vi
-    .spyOn(commands, "searchPositions")
-    .mockImplementation(async (board, _, remote, page) => {
-      if (board === "just_join_it" && !remote) throw new Error("offline");
-      const listings = remote ? [] : [role];
-      if (page === 2) listings.push({ ...role, slug: "dev2", externalId: "456" });
-      return { listings, hasMore: page === 1 && !remote };
-    });
-  const compare = vi
-    .spyOn(commands, "groupPositions")
-    .mockImplementation(async (listings) =>
-      listings.map((p) => ({ listings: [p], appliedId: 7, similarId: null })),
-    );
+  const pending = Promise.withResolvers<void>();
+  const sync = vi.spyOn(commands, "syncPositions").mockImplementation(async (board) => {
+    if (board === "just_join_it") throw new Error("offline");
+    await pending.promise;
+  });
+  const now = new Date().toISOString();
+  let dismissed = false;
+  const local = vi.spyOn(commands, "listPositions").mockImplementation(async () => ({
+    total: dismissed ? 0 : 1,
+    groups: dismissed
+      ? []
+      : [
+          {
+            id: 8,
+            listings: [role],
+            appliedId: 7,
+            similarId: null,
+            firstSeen: now,
+            lastSeen: now,
+            salaryChangedAt: null,
+            dismissed: false,
+            expired: false,
+          },
+        ],
+    syncs: [{ board: role.board, lastSuccess: now, page: 2, hasMore: true }],
+  }));
+  const dismiss = vi.spyOn(commands, "dismissPosition").mockImplementation(async (_, hidden) => {
+    dismissed = hidden;
+  });
   const open = vi.spyOn(commands, "openPosition").mockResolvedValue();
   const router = createRouter({
     routeTree,
@@ -58,6 +75,7 @@ test("positions survive a board failure, load cumulative results once and refres
   };
   try {
     await router.load();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
@@ -71,24 +89,36 @@ test("positions survive a board failure, load cumulative results once and refres
     );
     await click("Test Developer");
     expect(open).toHaveBeenCalledWith(role);
-    await click("Load more");
-    expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
-    expect(search).toHaveBeenCalledTimes(3);
-    await click("Refresh");
-    expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
-    expect(search).toHaveBeenCalledTimes(5);
-    compare.mockClear();
-    await act(async () => client.invalidateQueries({ queryKey: ["positions"] }));
-    expect(compare).toHaveBeenCalledOnce();
-    expect(search).toHaveBeenCalledTimes(5);
+    expect(host.textContent).toContain("Updating…");
+    expect(sync).toHaveBeenCalledTimes(2);
+    // A slow source does not hold the other board's scheduled update.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180_000);
+    });
+    expect(sync).toHaveBeenCalledTimes(3);
+    expect(sync.mock.lastCall).toEqual(["just_join_it", "", false, 1, true]);
+    await act(async () => pending.resolve());
+    sync.mockClear();
+    await click("Load more from boards");
+    expect(sync).toHaveBeenCalledWith(role.board, "", false, 3, false);
+    expect(sync).toHaveBeenCalledTimes(1);
     await act(async () => host.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
-    expect(host.textContent).toContain("No matching positions");
-    expect(host.textContent).not.toContain("offline");
+    expect(local.mock.lastCall?.[0].remote).toBe(true);
+    await act(async () => client.invalidateQueries());
+    expect(sync).toHaveBeenCalledTimes(1);
+    await click("Search boards");
+    expect(sync).toHaveBeenCalledWith(role.board, "", true, 1, false);
+    expect(sync).toHaveBeenCalledTimes(3);
+    await click("Dismiss");
+    expect(dismiss).toHaveBeenCalledWith(8, true);
+    expect(host.textContent).toContain("No matching saved positions");
+    expect(sync).toHaveBeenCalledTimes(3);
   } finally {
     await act(async () => root.unmount());
     host.remove();
     client.clear();
     notifyManager.setScheduler(defaultScheduler);
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }

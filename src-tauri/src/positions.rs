@@ -173,6 +173,7 @@ fn just_join_it(html: &str) -> Result<PositionPage, &'static str> {
             )
             .map(|mut p| {
                 p.work_mode = work_mode(&row["workplaceType"]);
+                p.expires_at = row["expiredAt"].as_str().map(str::to_owned);
                 p.cities = cities(&row["multilocation"]);
                 if p.cities.is_empty()
                     && let Some(city) = row["city"].as_str()
@@ -236,6 +237,7 @@ fn position(
         seniority: vec![],
         skills: vec![],
         salary: None,
+        expires_at: None,
     })
 }
 

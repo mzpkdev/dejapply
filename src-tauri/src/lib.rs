@@ -49,8 +49,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
-            commands::search_positions,
-            commands::group_positions,
+            commands::sync_positions,
+            commands::list_positions,
+            commands::dismiss_position,
             commands::open_position,
             commands::search_applications,
             commands::get_application,

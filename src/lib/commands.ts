@@ -8,8 +8,8 @@ import type { JobBoard } from "../bindings/JobBoard.ts";
 import type { NewResume } from "../bindings/NewResume.ts";
 import type { NewTimelineEvent } from "../bindings/NewTimelineEvent.ts";
 import type { Position } from "../bindings/Position.ts";
-import type { PositionGroup } from "../bindings/PositionGroup.ts";
-import type { PositionPage } from "../bindings/PositionPage.ts";
+import type { PositionQuery } from "../bindings/PositionQuery.ts";
+import type { PositionResults } from "../bindings/PositionResults.ts";
 import type { Profile } from "../bindings/Profile.ts";
 import type { ProfileItem } from "../bindings/ProfileItem.ts";
 import type { ProfileSection } from "../bindings/ProfileSection.ts";
@@ -28,10 +28,16 @@ import type { TimelineEvent } from "../bindings/TimelineEvent.ts";
 export const commands = {
   appInfo: () => invoke<AppInfo>("app_info"),
 
-  searchPositions: (board: JobBoard, keyword: string, remote: boolean, page: number) =>
-    invoke<PositionPage>("search_positions", { board, keyword, remote, page }),
-  groupPositions: (listings: Position[]) =>
-    invoke<PositionGroup[]>("group_positions", { listings }),
+  listPositions: (query: PositionQuery) => invoke<PositionResults>("list_positions", { query }),
+  syncPositions: (
+    board: JobBoard,
+    keyword: string,
+    remote: boolean,
+    page: number,
+    background: boolean,
+  ) => invoke<void>("sync_positions", { board, keyword, remote, page, background }),
+  dismissPosition: (id: number, dismissed: boolean) =>
+    invoke<void>("dismiss_position", { id, dismissed }),
   openPosition: ({ board, slug }: Position) => invoke<void>("open_position", { board, slug }),
 
   // Applications (read-only, except adding timeline entries)
