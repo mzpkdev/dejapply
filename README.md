@@ -50,9 +50,11 @@ Timeline places custom sections named “Specializations” before skill groups 
 
 Choose `classic` for a simple layout, `timeline` for a work history with a compact sidebar,
 or `timeline-single` for a single reading column. Both timeline layouts embed
-[Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand) offline via
-`{{ quicksand() }}` in the style block. The [SIL Open Font License](crates/core/templates/timeline/OFL.txt)
-ships with the font.
+[Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand) for headings and
+[Tenali Ramakrishna](https://www.npmjs.com/package/@fontsource/tenali-ramakrishna) for body text.
+The template helpers `{{ quicksand() }}` and `{{ tenali() }}` work offline and include the
+[Quicksand](crates/core/templates/timeline/OFL.txt) and
+[Tenali](crates/core/templates/timeline/Tenali-OFL.txt) licenses.
 
 Open **ATS view** in the builder to see text extracted from the saved CV’s PDF. This
 creates an export if needed. The parser reads PDF content in stream order. Other

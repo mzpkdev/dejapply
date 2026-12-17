@@ -14,17 +14,17 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
 {% endif %} {%- endmacro -%} {%- macro custom(section) -%}
 <section>
   <h2>{{ section.title }}</h2>
-  {% for item in section.items %}
-  <article>
-    {% if item.date %}
-    <div class="date">{{ item.date | month }}</div>
-    {% endif %}
-    <strong>{{ item.title }}</strong>
-    {% if item.subtitle %}
-    <div>{{ item.subtitle }}</div>
-    {% endif %} {% if item.url %}{{ link(item.url) }}{% endif %}
-  </article>
-  {% endfor %}
+  <ul>
+    {% for item in section.items %}
+    <li>
+      {% if item.date %}
+      <div class="date">{{ item.date | month }}</div>
+      {% endif %} {{ item.title }} {% if item.subtitle %}
+      <div class="subtitle">{{ item.subtitle }}</div>
+      {% endif %} {% if item.url %}{{ link(item.url) }}{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
 </section>
 {%- endmacro -%}
 <!doctype html>
@@ -34,6 +34,7 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
     <title>{{ basics.name }}</title>
     <style>
       {{ quicksand() }}
+      {{ tenali() }}
       {{ css }}
       {% if note %}
       @page {
@@ -56,9 +57,32 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
         {% endif %}
       </div>
       <address>
-        {% for field in [basics.location, basics.email, basics.phone] if field %}
-        <div>{{ field }}</div>
-        {% endfor %} {% for contact in basics.links if contact.url %}
+        {% if basics.phone %}
+        <div>
+          {{ basics.phone }}
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path
+              d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4c0 1-1 2-2 2C11 21 3 13 3 5c0-1 1-2 2-2Z"
+            />
+          </svg>
+        </div>
+        {% endif %} {% if basics.email %}
+        <div>
+          {{ basics.email }}
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <path d="m3 6 9 7 9-7" />
+          </svg>
+        </div>
+        {% endif %} {% if basics.location %}
+        <div>
+          {{ basics.location }}
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+        </div>
+        {% endif %} {% for contact in basics.links if contact.url %}
         <div>{{ link(contact.url) }}</div>
         {% endfor %}
       </address>
@@ -69,7 +93,7 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
       <main>
         {% if resume.experience %}
         <section>
-          <h2>Experience</h2>
+          <h2>Work experience</h2>
           <div class="rail">
             {% for job in resume.experience %}
             <article>
@@ -106,8 +130,8 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
 
       <aside>
         {% if basics.summary %}
-        <section>
-          <h2>Summary</h2>
+        <section class="about">
+          <h2>About me</h2>
           <p>{{ basics.summary }}</p>
         </section>
         {% endif %} {% for section in resume.customSections if section.title | trim | lower ==
@@ -123,41 +147,49 @@ specialties = "specializations" -%} {%- set open_source = "open source" -%} {%- 
         {% endfor %} {% if resume.languages %}
         <section>
           <h2>Languages</h2>
-          {% for lang in resume.languages %}
-          <div>{{ [lang.language, lang.level] | select | join(" — ") }}</div>
-          {% endfor %}
+          <div class="languages">
+            {% for lang in resume.languages %}
+            <div class="language">
+              <span>{{ lang.language }}</span>
+              {% if lang.level %}<span class="level" data-level="{{ lang.level | trim | lower }}"
+                >{{ lang.level }}</span
+              >{% endif %}
+            </div>
+            {% endfor %}
+          </div>
         </section>
         {% endif %} {% for section in resume.customSections if section.title | trim | lower ==
         open_source %} {{ custom(section) }} {% endfor %} {% if resume.education %}
         <section>
           <h2>Education</h2>
-          {% for school in resume.education %}
-          <article>
-            {% if school.start or school.end %}
-            <div class="date">{{ school.start | daterange(school.end) }}</div>
-            {% endif %}
-            <strong>{{ school.institution }}</strong>
-            <div>{{ [school.degree, school.field] | select | join(", ") }}</div>
-            {% if school.details %}
-            <p>{{ school.details }}</p>
-            {% endif %}
-          </article>
-          {% endfor %}
+          <ul>
+            {% for school in resume.education %}
+            <li>
+              {% if school.start or school.end %}
+              <div class="date">{{ school.start | daterange(school.end) }}</div>
+              {% endif %} {{ school.institution }}
+              <div>{{ [school.degree, school.field] | select | join(", ") }}</div>
+              {% if school.details %}
+              <p>{{ school.details }}</p>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
         </section>
         {% endif %} {% if resume.certifications %}
         <section>
-          <h2>Certifications</h2>
-          {% for cert in resume.certifications %}
-          <article>
-            {% if cert.issued %}
-            <div class="date">{{ cert.issued | month }}</div>
-            {% endif %}
-            <strong>{{ cert.name }}</strong>
-            {% if cert.issuer %}
-            <div>{{ cert.issuer }}</div>
-            {% endif %} {% if cert.url %}{{ link(cert.url) }}{% endif %}
-          </article>
-          {% endfor %}
+          <h2>Certificates</h2>
+          <ul>
+            {% for cert in resume.certifications %}
+            <li>
+              {% if cert.issued %}
+              <div class="date">{{ cert.issued | month }}</div>
+              {% endif %} {{ cert.name }} {% if cert.issuer %}
+              <div>{{ cert.issuer }}</div>
+              {% endif %} {% if cert.url %}{{ link(cert.url) }}{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
         </section>
         {% endif %} {% for section in resume.customSections if section.title | trim | lower not in
         [specialties, open_source] %} {{ custom(section) }} {% endfor %}

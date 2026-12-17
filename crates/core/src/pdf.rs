@@ -375,7 +375,19 @@ mod tests {
                     < text.find(&job.bullets[0]).expect("bullet"),
                 "{name}: company must precede its bullets"
             );
-            for heading in ["Summary", "Experience"] {
+            if name.starts_with("timeline") {
+                let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(
+                    words.contains("English C1"),
+                    "{name} reads language and level together"
+                );
+            }
+            let headings = if name == "classic" {
+                ["Summary", "Experience"]
+            } else {
+                ["About me", "Work experience"]
+            };
+            for heading in headings {
                 assert!(
                     text.to_lowercase().contains(&heading.to_lowercase()),
                     "{name}: {heading} missing in {text}"

@@ -1,26 +1,27 @@
 @page {
   size: A4;
   margin: 6mm 0 16mm;
-
   @bottom-center {
     font:
-      500 6.8pt/1.2 Quicksand,
+      7pt/1.15 Tenali,
+      Arial,
       sans-serif;
-    color: #505258;
+    color: #4b4b4b;
     white-space: pre-line;
     overflow-wrap: anywhere;
     padding-bottom: 1mm;
-    width: 184mm;
+    width: 188mm;
   }
-
   @bottom-right {
     content: counter(page) " of " counter(pages);
-    padding: 0 4mm 2mm 0;
+    white-space: nowrap;
+    padding: 0 4mm 1mm 0;
     vertical-align: bottom;
     font:
-      7pt Quicksand,
+      7pt Tenali,
+      Arial,
       sans-serif;
-    color: #505258;
+    color: #4b4b4b;
   }
 }
 
@@ -29,24 +30,29 @@
 }
 
 :root {
-  --muted: #505258;
-  --gutter: 6mm;
+  --muted: #4b4b4b;
+  --display: Quicksand, "Segoe UI", sans-serif;
+  --inset: 5mm;
+  color: #191919;
   font:
-    500 9pt/1.36 Quicksand,
-    "Segoe UI",
+    12pt/1.15 Tenali,
+    Arial,
     sans-serif;
-  color: #202124;
   overflow-wrap: anywhere;
-  -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body,
 h1,
 h2,
 h3,
-p,
-ul {
+ul,
+p {
   margin: 0;
 }
 
@@ -54,162 +60,223 @@ ul {
   body {
     width: 210mm;
     min-height: 297mm;
-    margin: auto;
+    margin-inline: auto;
     background: white;
-    padding-bottom: 8mm;
-    box-sizing: border-box;
+    padding-bottom: 6mm;
   }
 }
 
 header {
-  background: #f3f3f3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5mm;
-  padding: 5mm var(--gutter);
+  background: #f5f5f5;
+  padding: var(--inset) var(--inset) 2.5mm;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(36%);
+  gap: 1rem;
+  font-family: var(--display);
   break-inside: avoid;
 }
 
-h1 {
-  font-size: 19pt;
-  line-height: 1.2;
-  font-weight: 450;
-  letter-spacing: 0.16em;
+h1,
+h2,
+header p {
   text-transform: uppercase;
 }
 
-header p {
-  margin-top: 1.5mm;
-  font-size: 10pt;
+h1 {
+  font-size: 2rem;
+  font-weight: 300;
   letter-spacing: 0.05em;
 }
 
+header p {
+  font-size: 0.75rem;
+  margin: 1px 4px 0;
+}
+
 address {
-  flex: 0 0 35%;
-  text-align: right;
-  font-size: 8.5pt;
+  font-size: 0.6rem;
   font-style: normal;
+  text-align: right;
+}
+
+address div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 25.5px;
+  padding-inline-end: 2px;
+}
+
+address svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke: var(--muted);
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
 }
 
 a {
-  color: inherit;
   text-decoration: none;
+  color: inherit;
 }
 
 .content {
-  margin: 6mm var(--gutter) 0;
-}
-
-aside {
-  font-size: 8.6pt;
+  padding: 18px var(--inset) 0;
 }
 
 section + section,
 main + aside {
-  margin-top: 4mm;
+  margin-top: 18px;
 }
 
-h2 {
-  font-size: 10pt;
-  font-weight: 400;
-  text-transform: uppercase;
-  margin-bottom: 2.5mm;
+h2,
+h3 {
+  font: 400 1rem/1.15 var(--display);
   break-after: avoid;
 }
 
-h3 {
-  font-size: 11pt;
-  font-weight: 600;
-}
-
-strong {
-  font-weight: 650;
-}
-
-aside article,
-.job,
-.project,
-li {
-  break-inside: avoid;
-}
-
-article + article {
-  margin-top: 3.5mm;
-}
-
-aside article + article {
-  margin-top: 2mm;
-}
-
-.rail {
-  margin-left: 1.5mm;
-  padding-left: 6mm;
-  border-left: 0.5pt solid #76787b;
+h2 {
+  font-size: 13pt;
+  margin-bottom: 10px;
 }
 
 .job,
 .project {
+  break-inside: avoid;
   break-after: avoid;
+  margin-bottom: 8px;
+}
+
+.date {
+  font-size: 0.75rem;
+}
+
+.role {
+  margin: 4px 0 0 1px;
+  color: var(--muted);
+}
+
+.rail article {
+  padding: 6px 0 8px 21px;
+  margin-left: 10px;
+  border-left: 1px dotted currentColor;
+}
+
+.rail article:last-child {
+  border-color: transparent;
+}
+
+/* Use slightly smaller body text below the two most recent roles. */
+.rail article:nth-child(n + 3) {
+  font-size: 0.95rem;
+  padding-bottom: 4px;
+}
+
+.rail article:nth-child(n + 3) .date {
+  font-size: 0.7rem;
+}
+
+.rail article:nth-child(n + 3) .job {
+  margin-bottom: 4px;
 }
 
 .job::before {
   content: "";
   float: left;
-  margin: 0.9mm 0 0 -7.3mm;
-  width: 2.4mm;
-  height: 2.4mm;
   border-radius: 50%;
-  background: #343639;
+  border: 1px solid currentColor;
+  background: white;
+  width: 11px;
+  height: 11px;
+  margin: -1px 0 0 -27px;
 }
 
-.date,
-.tech,
-aside a {
-  font-size: 8pt;
-  color: var(--muted);
+main > section > article + article {
+  margin-top: 8px;
 }
 
-.role {
-  font-size: 9.5pt;
-  color: var(--muted);
+ul {
+  list-style: square;
+  padding-left: 24px;
+}
+
+li {
+  break-inside: avoid;
 }
 
 p {
-  margin-top: 1mm;
   white-space: pre-line;
   orphans: 2;
   widows: 2;
 }
 
-ul {
-  margin-top: 1mm;
-  padding-left: 5mm;
-}
-
-li + li {
-  margin-top: 0.4mm;
-}
-
-.tech span {
-  display: inline-block;
-  margin-right: 1.8mm;
-}
-
-footer {
-  margin: 5mm var(--gutter) 0;
+.tech {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  margin: 5px 16px 0;
+  gap: 0 8px;
   color: var(--muted);
-  font-size: 6.8pt;
-  line-height: 1.2;
+  font-size: 0.85rem;
+  break-before: avoid;
+}
+
+.about p {
+  margin-top: 16px;
+}
+
+aside .subtitle,
+aside a {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 1rem;
+  justify-content: space-around;
+  padding-top: 6px;
+  font-family: var(--display);
   text-align: center;
-  white-space: pre-line;
+}
+
+.language {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  max-width: 100%;
   break-inside: avoid;
 }
 
-.skills {
-  padding-left: 4.5mm;
+.level {
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  width: 75px;
+  max-width: 100%;
+  min-height: 75px;
+  padding: 3px;
+  border: 4px solid #404040;
+  border-radius: 50%;
 }
 
-.skills li + li {
-  margin-top: 0;
+.level[data-level="fluent"] {
+  border-color: transparent;
+  background:
+    linear-gradient(white, white) padding-box,
+    conic-gradient(#404040 75%, #ececec 75%) border-box;
+}
+
+footer {
+  margin: 16px var(--inset) 0;
+  color: var(--muted);
+  font-size: 7pt;
+  text-align: center;
+  white-space: pre-line;
+  break-inside: avoid;
 }

@@ -46,6 +46,17 @@ fn quicksand() -> Value {
     ))
 }
 
+fn tenali() -> Value {
+    let font = base64::engine::general_purpose::STANDARD.encode(include_bytes!(
+        "../templates/timeline/TenaliRamakrishna.woff2"
+    ));
+    let license = include_str!("../templates/timeline/Tenali-OFL.txt");
+    Value::from_safe_string(format!(
+        "/* {license} */
+        @font-face {{ font-family: Tenali; src: url(data:font/woff2;base64,{font}) format('woff2'); }}"
+    ))
+}
+
 fn built_in(name: &str) -> Option<Template> {
     BUILT_IN
         .iter()
@@ -169,6 +180,7 @@ pub(crate) fn delete(data_dir: &DataDir, name: &str) -> Result<()> {
 pub(crate) fn render(template: &Template, content: &ResumeContent) -> Result<String> {
     let mut env = Environment::new();
     env.add_function("quicksand", quicksand);
+    env.add_function("tenali", tenali);
     env.add_filter("month", month);
     env.add_filter("page_note", page_note);
     env.add_filter("daterange", daterange);
@@ -374,13 +386,13 @@ mod tests {
             assert!(html.contains("<li>Rust</li>"));
             assert!(html.contains("<li>Go</li>"));
             let headings = [
-                "Summary",
+                "About me",
                 "Specializations",
                 "Programming",
                 "Languages",
                 "Open Source",
                 "Education",
-                "Certifications",
+                "Certificates",
                 "Speaking",
             ];
             let positions = headings.map(|title| {

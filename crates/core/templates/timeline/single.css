@@ -1,53 +1,5 @@
-/* Keep contacts in the reading flow, even for parsers that infer columns from whitespace. */
-header {
-  display: block;
-}
-
-address {
-  margin-top: 2mm;
-  text-align: left;
-}
-
-address div {
-  display: inline-block;
-  max-width: 100%;
-  margin-right: 3mm;
-}
-
-aside article > * {
-  display: inline;
-}
-
-aside article > * + *::before {
-  content: " · ";
-}
-
-aside article + article {
-  margin-top: 1mm;
-}
-
-section + section,
-main + aside {
-  margin-top: 3mm;
-}
-
-h2 {
-  margin-bottom: 1.5mm;
-}
-
-:root {
-  font-size: 8.6pt;
-  line-height: 1.28;
-}
-
-aside {
-  font-size: 8.3pt;
-}
-
-li + li {
-  margin-top: 0.2mm;
-}
-
-article + article {
-  margin-top: 2.5mm;
+/* Give the full-width language list the same rhythm as the sidebar. */
+.languages {
+  justify-content: flex-start;
+  column-gap: 3rem;
 }
