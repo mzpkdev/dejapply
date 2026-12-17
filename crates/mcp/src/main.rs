@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use std::path::{Path, PathBuf};
 
-use hopesndreams_core::{
+use dejapply_core::{
     AppInfo, Application, ApplicationSummary, BasicsPatch, DataDir, DuplicateMatch, DuplicateQuery,
     NewApplication, NewResume, NewTimelineEvent, Origin, Profile, ProfileItem, ProfileSection,
     RecordOutcome, Resume, ResumeFile, ResumeSummary, ResumeUpdate, SearchQuery, Store, Template,
@@ -20,7 +20,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 const INSTRUCTIONS: &str = "\
-Tracks the job applications the user has sent: the posting as it was, the resume sent, and \
+dejapply tracks the job applications the user has sent: the posting as it was, the resume sent, and \
 what happened since. Its main job is to stop the user applying twice to the same position.
 
 - Before the user applies anywhere, call check_applied with the company (or agency), title \
@@ -213,7 +213,7 @@ impl Tracker {
     /// Runs a store operation, turning errors into tool errors the model can read.
     fn with_store<T>(
         &self,
-        f: impl FnOnce(&mut Store) -> hopesndreams_core::Result<T>,
+        f: impl FnOnce(&mut Store) -> dejapply_core::Result<T>,
     ) -> ToolResult<T> {
         f(&mut *self.store()?)
             .map(Json)
@@ -464,10 +464,7 @@ impl Tracker {
 impl ServerHandler for Tracker {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new(
-                "hopesndreams",
-                env!("CARGO_PKG_VERSION"),
-            ))
+            .with_server_info(Implementation::new("dejapply", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
     }
 }

@@ -1,8 +1,7 @@
-# hopesndreams
+# Déjà Apply
 
-A local desktop app that records the job applications you've sent: the posting as it was, the
-resume you sent, and what happened since. It's for checking whether you already applied somewhere
-before applying again.
+Déjà Apply keeps a local record of your job applications. Check whether you've applied somewhere
+before, review the original posting and résumé, and see what happened next.
 
 New applications come in only through the MCP server, usually from an AI assistant. The desktop
 app is for browsing them; the only thing you can edit there is an application's timeline.
@@ -17,16 +16,27 @@ app or over MCP and exported to PDF with an HTML + CSS template.
 
 ```
 crates/core/     Rust: SQLite storage, migrations, domain logic. Shared by both binaries.
-crates/mcp/      Rust: MCP server over stdio (`hopesndreams-mcp`), started by the MCP client.
+crates/mcp/      Rust: MCP server over stdio (`dejapply-mcp`), started by the MCP client.
 src-tauri/       Rust: Tauri 2 desktop app, exposes commands to the UI.
 src/             React UI: TanStack Router (file-based, src/routes) + TanStack Query, Tailwind.
 src/bindings/    TypeScript types generated from Rust structs by ts-rs (`pnpm bindings`).
 ```
 
 Both binaries open the same database in WAL mode, so the app can stay open while the MCP server
-writes. Data lives in `~/.local/share/hopesndreams/`: `tracker.db`, `resumes/` (every resume file
+writes. Data lives in `~/.local/share/dejapply/`: `tracker.db`, `resumes/` (every resume file
 sent or exported, stored once per content) and `templates/` (your own resume templates). Set
-`HOPESNDREAMS_DATA_DIR` to use another folder, for example a scratch one while developing.
+`DEJAPPLY_DATA_DIR` to use another folder, for example a scratch one while developing.
+
+### Upgrading from hopesndreams
+
+Close the old app and any running MCP servers before upgrading. Run `pnpm app:install`,
+then remove the old Claude Code registration with `claude mcp remove --scope user hopesndreams`
+and add the new one as shown under [Installing](#installing).
+
+On first launch, the app or MCP server moves `~/.local/share/hopesndreams/` to
+`~/.local/share/dejapply/` only if the new folder doesn't exist. If both folders exist,
+it uses the new one and leaves the old one alone. Setting `DEJAPPLY_DATA_DIR` to a custom
+path skips the move.
 
 ## Resumes and PDF export
 
@@ -40,7 +50,7 @@ Templates use [minijinja](https://docs.rs/minijinja) HTML and a stylesheet. Your
 (`"2024-03"` → `Mar 2024`) and `daterange(end)` (`Mar 2021 – Present`).
 
 PDFs are printed by a headless Chromium-based browser over the DevTools protocol: Chromium,
-Chrome, Brave or Edge, whichever is found first on `PATH` (set `HOPESNDREAMS_BROWSER` to pick
+Chrome, Brave or Edge, whichever is found first on `PATH` (set `DEJAPPLY_BROWSER` to pick
 one). The HTML and PDF travel over a local websocket, so sandboxed browsers such as Flatpak
 Chrome work too. Exporting unchanged content again reuses the earlier PDF.
 
@@ -59,11 +69,11 @@ pnpm install
 pnpm dev            # desktop app with hot reload (Vite + Tauri), nothing installed
 pnpm app:install    # build and install the app and MCP server for your user (no sudo)
 pnpm build          # bundle the desktop app as a .deb under target/release/bundle/deb
-pnpm mcp:build      # build the MCP server into target/release/hopesndreams-mcp
+pnpm mcp:build      # build the MCP server into target/release/dejapply-mcp
 pnpm mcp:install    # install it to ~/.cargo/bin (rerun after changing the server)
 pnpm bindings       # regenerate src/bindings after changing a Rust type that derives TS
 pnpm check          # typecheck, lint (oxlint + clippy), format check, tests (Vitest + cargo)
-cargo test -p hopesndreams-core -- --ignored pdf   # print both templates with a real browser
+cargo test -p dejapply-core -- --ignored pdf   # print both templates with a real browser
 pnpm format         # oxfmt + cargo fmt
 ```
 
@@ -71,7 +81,7 @@ pnpm format         # oxfmt + cargo fmt
 
 ```sh
 pnpm app:install
-claude mcp add --scope user hopesndreams -- "$HOME/.cargo/bin/hopesndreams-mcp"   # once
+claude mcp add --scope user dejapply -- "$HOME/.cargo/bin/dejapply-mcp"   # once
 ```
 
 `app:install` puts the app in `~/.local/bin` with an app menu entry and the MCP server in

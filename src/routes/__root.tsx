@@ -28,13 +28,13 @@ function Root() {
         <div className="page-width flex h-(--header-height) items-center gap-[clamp(2rem,6vw,5.625rem)] border-b border-zinc-200">
           <Link
             to="/"
-            className="flex items-center gap-2.5 font-serif text-[19px] font-semibold tracking-[-0.035em]"
+            className="flex items-center gap-2.5 font-serif text-[19px] font-semibold tracking-[-0.035em] whitespace-nowrap"
           >
             <svg viewBox="0 0 40 30" width="32" fill="none" strokeWidth="1.8" aria-hidden="true">
               <path d="M8 18a12 12 0 0 1 24 0" className="fill-sage/15 stroke-sage" />
               <path d="M2 18h36M7 23h26M15 28h10" className="stroke-accent" />
             </svg>
-            hopesndreams
+            Déjà Apply
           </Link>
           <nav aria-label="Main" className="flex h-full gap-5 lg:gap-[30px]">
             <Link

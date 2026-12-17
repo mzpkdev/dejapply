@@ -233,7 +233,7 @@ pub(crate) fn sample_content() -> ResumeContent {
             level: "C1".into(),
         }],
         projects: vec![ResumeProject {
-            name: "hopesndreams".into(),
+            name: "Déjà Apply".into(),
             role: "Author".into(),
             url: Some("https://example.com".into()),
             summary: "Job application tracker.".into(),

@@ -1,4 +1,4 @@
-use hopesndreams_core::{
+use dejapply_core::{
     AppInfo, Application, ApplicationSummary, Basics, NewResume, NewTimelineEvent, Origin, Profile,
     ProfileItem, ProfileSection, Resume, ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate,
     SearchQuery, Store, TemplateInfo, TimelineEvent,
@@ -14,7 +14,7 @@ use crate::AppState;
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
     #[error(transparent)]
-    Core(#[from] hopesndreams_core::Error),
+    Core(#[from] dejapply_core::Error),
     #[error(transparent)]
     Opener(#[from] tauri_plugin_opener::Error),
     #[error("could not save the file: {0}")]
@@ -35,7 +35,7 @@ type CommandResult<T> = Result<T, CommandError>;
 
 fn with_store<T>(
     state: &State<'_, AppState>,
-    f: impl FnOnce(&mut Store) -> hopesndreams_core::Result<T>,
+    f: impl FnOnce(&mut Store) -> dejapply_core::Result<T>,
 ) -> CommandResult<T> {
     let mut store = state.store.lock().map_err(|_| CommandError::Poisoned)?;
     Ok(f(&mut store)?)

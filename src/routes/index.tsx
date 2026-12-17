@@ -110,8 +110,7 @@ function ApplicationList() {
           ) : (
             <>
               <p>
-                Ask your AI assistant to record each application through the hopesndreams MCP
-                server.
+                Ask your AI assistant to record each application through the dejapply MCP server.
               </p>
               <Link
                 to="/profile"

@@ -18,7 +18,7 @@ use tungstenite::{Message, WebSocket};
 use crate::{Error, Result};
 
 /// Set to a browser executable to use it instead of searching PATH.
-pub const BROWSER_ENV: &str = "HOPESNDREAMS_BROWSER";
+pub const BROWSER_ENV: &str = "DEJAPPLY_BROWSER";
 
 const CANDIDATES: &[&str] = &[
     "chromium",
@@ -97,8 +97,7 @@ fn print(executable: &Path, html: &str) -> Result<Vec<u8>, String> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or_default();
-    let profile =
-        std::env::temp_dir().join(format!("hopesndreams-pdf-{}-{nanos}", std::process::id()));
+    let profile = std::env::temp_dir().join(format!("dejapply-pdf-{}-{nanos}", std::process::id()));
     let mut child = Command::new(executable)
         .args([
             "--headless=new",
@@ -229,8 +228,8 @@ impl Cdp {
 mod tests {
     use super::*;
 
-    /// Needs a Chromium-based browser: `cargo test -p hopesndreams-core -- --ignored pdf`.
-    /// Set HOPESNDREAMS_PDF_OUT to a folder to keep the PDFs for a look.
+    /// Needs a Chromium-based browser: `cargo test -p dejapply-core -- --ignored pdf`.
+    /// Set DEJAPPLY_PDF_OUT to a folder to keep the PDFs for a look.
     #[test]
     #[ignore = "starts a real browser"]
     fn prints_built_in_templates() {
@@ -242,7 +241,7 @@ mod tests {
             let html = crate::templates::render(&template, &content).expect("render");
             let pdf = html_to_pdf(&html).expect("pdf");
             assert!(pdf.starts_with(b"%PDF-"), "{name} is a PDF");
-            if let Some(dir) = std::env::var_os("HOPESNDREAMS_PDF_OUT") {
+            if let Some(dir) = std::env::var_os("DEJAPPLY_PDF_OUT") {
                 std::fs::write(Path::new(&dir).join(format!("{name}.pdf")), &pdf).expect("write");
             }
         }

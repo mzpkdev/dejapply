@@ -1,5 +1,5 @@
 [package]
-name = "hopesndreams-mcp"
+name = "dejapply-mcp"
 description = "MCP server (stdio) for recording and looking up job applications"
 version.workspace = true
 edition.workspace = true
@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-hopesndreams-core.workspace = true
+dejapply-core.workspace = true
 rmcp.workspace = true
 schemars.workspace = true
 serde.workspace = true

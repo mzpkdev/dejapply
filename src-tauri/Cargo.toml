@@ -1,5 +1,5 @@
 [package]
-name = "hopesndreams"
+name = "dejapply"
 description = "Desktop app for browsing job applications"
 version.workspace = true
 edition.workspace = true
@@ -7,14 +7,14 @@ rust-version.workspace = true
 publish.workspace = true
 
 [lib]
-name = "hopesndreams_lib"
+name = "dejapply_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build.workspace = true
 
 [dependencies]
-hopesndreams-core.workspace = true
+dejapply-core.workspace = true
 log.workspace = true
 serde.workspace = true
 tauri.workspace = true

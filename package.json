@@ -1,5 +1,5 @@
 {
-  "name": "hopesndreams",
+  "name": "dejapply",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     "build:web": "vite build",
     "tauri": "tauri",
     "app:install": "scripts/install-local.sh",
-    "mcp:build": "cargo build --release -p hopesndreams-mcp",
+    "mcp:build": "cargo build --release -p dejapply-mcp",
     "mcp:install": "cargo install --locked --path crates/mcp",
-    "bindings": "cargo test -p hopesndreams-core export_bindings",
+    "bindings": "cargo test -p dejapply-core export_bindings",
     "typecheck": "tsc",
     "lint": "oxlint && cargo clippy --workspace --all-targets -- -D warnings",
     "format": "oxfmt && cargo fmt --all",

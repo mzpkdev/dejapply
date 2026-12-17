@@ -658,6 +658,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "dejapply"
+version = "0.1.0"
+dependencies = [
+ "dejapply-core",
+ "log",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-log",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "dejapply-core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "directories",
+ "jiff",
+ "minijinja",
+ "rusqlite",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "tungstenite",
+ "url",
+]
+
+[[package]]
+name = "dejapply-mcp"
+version = "0.1.0"
+dependencies = [
+ "dejapply-core",
+ "rmcp",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1443,54 +1491,6 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
-
-[[package]]
-name = "hopesndreams"
-version = "0.1.0"
-dependencies = [
- "hopesndreams-core",
- "log",
- "serde",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-log",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "hopesndreams-core"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "directories",
- "jiff",
- "minijinja",
- "rusqlite",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "ts-rs",
- "tungstenite",
- "url",
-]
-
-[[package]]
-name = "hopesndreams-mcp"
-version = "0.1.0"
-dependencies = [
- "hopesndreams-core",
- "rmcp",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tokio",
-]
 
 [[package]]
 name = "html5ever"

@@ -3,7 +3,7 @@ mod commands;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use hopesndreams_core::{ChangeWatcher, DataDir, Store};
+use dejapply_core::{ChangeWatcher, DataDir, Store};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub(crate) struct AppState {
