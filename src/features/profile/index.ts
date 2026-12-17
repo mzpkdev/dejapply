@@ -6,3 +6,4 @@ export { EducationSection } from "./EducationSection.tsx";
 export { CertificationSection } from "./CertificationSection.tsx";
 export { LanguageSection } from "./LanguageSection.tsx";
 export { ProfileOutline } from "./ProfileOutline.tsx";
+export { CustomSections } from "./CustomSection.tsx";

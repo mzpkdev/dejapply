@@ -52,6 +52,94 @@ pub(crate) fn html_to_pdf(html: &str) -> Result<Vec<u8>> {
     Err(Error::Pdf(failures.join("; ")))
 }
 
+/// Extracts text in PDF content order. Chrome uses ActualText for alternate font glyphs
+/// (including the plus sign in some fonts), which must override their glyph codes.
+pub(crate) fn extract_text(path: &Path) -> Result<String> {
+    extract_document_text(path)
+        .map_err(|err| Error::Pdf(format!("could not extract PDF text: {err}")))
+}
+
+fn extract_document_text(path: &Path) -> lopdf::Result<String> {
+    let document = lopdf::Document::load(path)?;
+    let mut text = String::new();
+    for page in document.get_pages().into_values() {
+        let fonts = document.get_page_fonts(page)?;
+        let encodings = fonts
+            .iter()
+            .map(|(name, font)| Ok((name.clone(), font.get_font_encoding(&document)?)))
+            .collect::<lopdf::Result<std::collections::BTreeMap<_, _>>>()?;
+        let content = document.get_and_decode_page_content(page)?;
+        let mut encoding = None;
+        let mut marked = Vec::new();
+        for operation in content.operations {
+            let suppressed = marked.iter().any(|actual| *actual);
+            match operation.operator.as_str() {
+                "BDC" => {
+                    let actual = operation
+                        .operands
+                        .get(1)
+                        .and_then(|value| value.as_dict().ok())
+                        .and_then(|properties| properties.get(b"ActualText").ok());
+                    if let Some(actual) = actual.filter(|_| !suppressed) {
+                        text.push_str(&lopdf::decode_text_string(actual)?);
+                    }
+                    marked.push(actual.is_some());
+                }
+                "BMC" => marked.push(false),
+                "EMC" => {
+                    marked.pop();
+                }
+                "Tf" => {
+                    encoding = operation
+                        .operands
+                        .first()
+                        .and_then(|value| value.as_name().ok())
+                        .and_then(|name| encodings.get(name));
+                }
+                "Tj" | "TJ" | "'" | "\"" if !suppressed => {
+                    if matches!(operation.operator.as_str(), "'" | "\"") && !text.ends_with('\n') {
+                        text.push('\n');
+                    }
+                    if let Some(encoding) = encoding {
+                        // The quote operators' leading operands are word/character spacing.
+                        let operands = if operation.operator == "\"" {
+                            operation.operands.get(2..).unwrap_or_default()
+                        } else {
+                            &operation.operands
+                        };
+                        append_pdf_text(&mut text, encoding, operands)?;
+                    }
+                }
+                "ET" | "T*" if !suppressed && !text.ends_with('\n') => text.push('\n'),
+                _ => {}
+            }
+        }
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+    }
+    Ok(text)
+}
+
+fn append_pdf_text(
+    text: &mut String,
+    encoding: &lopdf::Encoding<'_>,
+    operands: &[lopdf::Object],
+) -> lopdf::Result<()> {
+    for operand in operands {
+        match operand {
+            lopdf::Object::String(bytes, _) => {
+                text.push_str(&lopdf::Document::decode_text(encoding, bytes)?)
+            }
+            lopdf::Object::Array(values) => append_pdf_text(text, encoding, values)?,
+            lopdf::Object::Integer(offset) if *offset < -100 => text.push(' '),
+            lopdf::Object::Real(offset) if *offset < -100.0 => text.push(' '),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn browsers() -> Vec<PathBuf> {
     if let Some(browser) = std::env::var_os(BROWSER_ENV).filter(|b| !b.is_empty()) {
         return vec![browser.into()];
@@ -244,6 +332,33 @@ mod tests {
             if let Some(dir) = std::env::var_os("DEJAPPLY_PDF_OUT") {
                 std::fs::write(Path::new(&dir).join(format!("{name}.pdf")), &pdf).expect("write");
             }
+            let file = tempfile::NamedTempFile::new().expect("temporary PDF");
+            std::fs::write(file.path(), &pdf).expect("write PDF");
+            let text = extract_text(file.path()).expect("extract PDF text");
+            if let Some(dir) = std::env::var_os("DEJAPPLY_PDF_OUT") {
+                std::fs::write(Path::new(&dir).join(format!("{name}.txt")), &text)
+                    .expect("write text");
+            }
+            let job = &content.experience[0];
+            assert!(
+                text.find(&job.company).expect("company")
+                    < text.find(&job.bullets[0]).expect("bullet"),
+                "{name}: company must precede its bullets"
+            );
+            for heading in ["Summary", "Experience"] {
+                assert!(
+                    text.to_lowercase().contains(&heading.to_lowercase()),
+                    "{name}: {heading} missing in {text}"
+                );
+            }
+            assert!(
+                text.contains(&content.basics.email),
+                "{name}: email missing"
+            );
+            assert!(
+                text.contains(&content.basics.phone),
+                "{name}: phone missing in {text:?}"
+            );
         }
     }
 }

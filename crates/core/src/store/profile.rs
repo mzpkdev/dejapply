@@ -3,8 +3,9 @@ use rusqlite::{OptionalExtension, TransactionBehavior};
 use super::Store;
 use crate::time::{now, optional_year_month, year_month};
 use crate::{
-    Basics, BasicsPatch, Certification, Education, Error, Experience, Highlight, LanguageSkill,
-    Link, Profile, ProfileItem, ProfileSection, Project, Result, Skill,
+    Basics, BasicsPatch, Certification, CustomSection, CustomSectionItem, Education, Error,
+    Experience, Highlight, LanguageSkill, Link, Profile, ProfileItem, ProfileSection, Project,
+    Result, Skill,
 };
 
 impl Store {
@@ -59,6 +60,10 @@ impl Store {
                 ProfileItem::Language(l) => {
                     ProfileItem::Language(upsert(&mut p.languages, clean_language(l)?)?)
                 }
+                ProfileItem::CustomSection(section) => ProfileItem::CustomSection(upsert(
+                    &mut p.custom_sections,
+                    clean_custom_section(section)?,
+                )?),
                 ProfileItem::Project(pr) => {
                     ProfileItem::Project(upsert(&mut p.projects, clean_project(pr)?)?)
                 }
@@ -111,6 +116,7 @@ macro_rules! on_section {
             ProfileSection::Certification => $op(&mut $profile.certifications, $($arg),*),
             ProfileSection::Language => $op(&mut $profile.languages, $($arg),*),
             ProfileSection::Project => $op(&mut $profile.projects, $($arg),*),
+            ProfileSection::CustomSection => $op(&mut $profile.custom_sections, $($arg),*),
         }
     };
 }
@@ -138,6 +144,7 @@ item! {
     Certification => "certification",
     LanguageSkill => "language",
     Project => "project",
+    CustomSection => "custom section",
 }
 
 fn upsert<T: Item>(list: &mut Vec<T>, mut item: T) -> Result<T> {
@@ -230,6 +237,7 @@ fn clean_basics(b: Basics) -> Basics {
             .filter(|l| !l.url.is_empty())
             .collect(),
         summary: text(b.summary),
+        footer_note: text(b.footer_note),
         notes: text(b.notes),
     }
 }
@@ -317,6 +325,26 @@ fn clean_project(p: Project) -> Result<Project> {
     })
 }
 
+fn clean_custom_section(section: CustomSection) -> Result<CustomSection> {
+    Ok(CustomSection {
+        id: section.id,
+        title: required(section.title, "title")?,
+        items: section
+            .items
+            .into_iter()
+            .map(|item| {
+                Ok(CustomSectionItem {
+                    title: required(item.title, "item title")?,
+                    subtitle: text(item.subtitle),
+                    date: opt(item.date),
+                    url: opt(item.url),
+                    details: text(item.details),
+                })
+            })
+            .collect::<Result<_>>()?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::temp_store;
@@ -337,6 +365,83 @@ mod tests {
             technologies: vec!["Rust".into(), " rust".into(), "".into(), "Go".into()],
             ..Default::default()
         })
+    }
+
+    #[test]
+    fn custom_sections_round_trip_and_keep_details_private() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let section = CustomSection {
+            title: " Speaking ".into(),
+            items: vec![CustomSectionItem {
+                title: " Rust in production ".into(),
+                subtitle: "Local meetup".into(),
+                date: Some(" 2024–2025 ".into()),
+                url: Some(" https://example.com/talk ".into()),
+                details: "Private preparation notes".into(),
+            }],
+            ..Default::default()
+        };
+        let ProfileItem::CustomSection(first) =
+            store.save_profile_item(ProfileItem::CustomSection(section.clone()))?
+        else {
+            panic!()
+        };
+        assert_eq!(first.id, 1);
+        assert_eq!(first.title, "Speaking");
+        assert_eq!(first.items[0].title, "Rust in production");
+        assert_eq!(first.items[0].date.as_deref(), Some("2024–2025"));
+        assert_eq!(
+            first.items[0].url.as_deref(),
+            Some("https://example.com/talk")
+        );
+        store.save_profile_item(ProfileItem::CustomSection(CustomSection {
+            title: "Courses".into(),
+            ..section
+        }))?;
+        store.save_profile_item(ProfileItem::CustomSection(CustomSection {
+            title: "Public speaking".into(),
+            ..first.clone()
+        }))?;
+        assert_eq!(store.profile()?.custom_sections.len(), 2);
+        assert_eq!(store.profile()?.custom_sections[0].title, "Public speaking");
+        store.move_profile_item(ProfileSection::CustomSection, 2, 0)?;
+        assert_eq!(store.profile()?.custom_sections[0].title, "Courses");
+
+        store.patch_profile_basics(BasicsPatch {
+            footer_note: Some(" Consent note ".into()),
+            ..Default::default()
+        })?;
+        let content = crate::ResumeContent::from_profile(&store.profile()?);
+        assert_eq!(content.basics.footer_note, "Consent note");
+        assert_eq!(
+            content.custom_sections[1].items[0].title,
+            "Rust in production"
+        );
+        let json = serde_json::to_string(&content)?;
+        assert!(!json.contains("Private preparation"));
+        assert!(!json.contains("\"details\""));
+        store.delete_profile_item(ProfileSection::CustomSection, 1)?;
+        assert_eq!(store.profile()?.custom_sections.len(), 1);
+        assert!(matches!(
+            store.save_profile_item(ProfileItem::CustomSection(first)),
+            Err(Error::NotFound { .. })
+        ));
+        assert!(matches!(
+            store.save_profile_item(ProfileItem::CustomSection(CustomSection::default())),
+            Err(Error::Invalid(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn old_profile_and_resume_json_load_with_new_defaults() -> Result<()> {
+        let profile: Profile = serde_json::from_str(r#"{"basics":{"name":"Alex"},"projects":[]}"#)?;
+        assert_eq!(profile.basics.footer_note, "");
+        assert!(profile.custom_sections.is_empty());
+        let content: crate::ResumeContent = serde_json::from_str(r#"{"basics":{"name":"Alex"}}"#)?;
+        assert_eq!(content.basics.footer_note, "");
+        assert!(content.custom_sections.is_empty());
+        Ok(())
     }
 
     #[test]

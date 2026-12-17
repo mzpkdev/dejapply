@@ -1,0 +1,152 @@
+{%- set basics = resume.basics -%} {%- macro link(url) -%}
+<a href="{{ url }}">{{ url | replace("https://", "") | replace("http://", "") }}</a>
+{%- endmacro -%} {%- macro description(entry) -%} {% if entry.summary %}
+<p>{{ entry.summary }}</p>
+{% endif %} {% if entry.bullets %}
+<ul>
+  {% for bullet in entry.bullets %}
+  <li>{{ bullet }}</li>
+  {% endfor %}
+</ul>
+{% endif %} {% if entry.technologies %}
+<p class="tech">{% for tech in entry.technologies %}<span>{{ tech }}</span> {% endfor %}</p>
+{% endif %} {%- endmacro -%}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{ basics.name }}</title>
+    <style>
+      {{ quicksand() }}
+      {{ css }}
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>{{ basics.name }}</h1>
+        {% if basics.headline %}
+        <p>{{ basics.headline }}</p>
+        {% endif %}
+      </div>
+      <address>
+        {% for field in [basics.location, basics.email, basics.phone] if field %}
+        <div>{{ field }}</div>
+        {% endfor %} {% for contact in basics.links if contact.url %}
+        <div>{{ link(contact.url) }}</div>
+        {% endfor %}
+      </address>
+    </header>
+
+    <div class="content">
+      {% if resume.experience or resume.projects %}
+      <main>
+        {% if resume.experience %}
+        <section>
+          <h2>Experience</h2>
+          <div class="rail">
+            {% for job in resume.experience %}
+            <article>
+              <div class="job">
+                {% if job.start or job.end %}
+                <div class="date">{{ job.start | daterange(job.end) }}</div>
+                {% endif %}
+                <h3>{{ job.company }}</h3>
+                <div class="role">{{ [job.title, job.location] | select | join(" · ") }}</div>
+              </div>
+              {{ description(job) }}
+            </article>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %} {% if resume.projects %}
+        <section>
+          <h2>Projects</h2>
+          {% for project in resume.projects %}
+          <article>
+            <h3>{{ project.name }}</h3>
+            {% if project.role %}
+            <div class="role">{{ project.role }}</div>
+            {% endif %} {% if project.url %}{{ link(project.url) }}{% endif %} {{
+            description(project) }}
+          </article>
+          {% endfor %}
+        </section>
+        {% endif %}
+      </main>
+      {% endif %}
+
+      <aside>
+        {% if basics.summary %}
+        <section>
+          <h2>Summary</h2>
+          <p>{{ basics.summary }}</p>
+        </section>
+        {% endif %} {% if resume.skills %}
+        <section>
+          <h2>Skills</h2>
+          {% for group in resume.skills %}
+          <article><strong>{{ group.category }}</strong> · {{ group.skills | join(", ") }}</article>
+          {% endfor %}
+        </section>
+        {% endif %} {% if resume.languages %}
+        <section>
+          <h2>Languages</h2>
+          {% for lang in resume.languages %}
+          <div>{{ [lang.language, lang.level] | select | join(" — ") }}</div>
+          {% endfor %}
+        </section>
+        {% endif %} {% if resume.education %}
+        <section>
+          <h2>Education</h2>
+          {% for school in resume.education %}
+          <article>
+            {% if school.start or school.end %}
+            <div class="date">{{ school.start | daterange(school.end) }}</div>
+            {% endif %}
+            <strong>{{ school.institution }}</strong>
+            <div>{{ [school.degree, school.field] | select | join(", ") }}</div>
+            {% if school.details %}
+            <p>{{ school.details }}</p>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </section>
+        {% endif %} {% if resume.certifications %}
+        <section>
+          <h2>Certifications</h2>
+          {% for cert in resume.certifications %}
+          <article>
+            {% if cert.issued %}
+            <div class="date">{{ cert.issued | month }}</div>
+            {% endif %}
+            <strong>{{ cert.name }}</strong>
+            {% if cert.issuer %}
+            <div>{{ cert.issuer }}</div>
+            {% endif %} {% if cert.url %}{{ link(cert.url) }}{% endif %}
+          </article>
+          {% endfor %}
+        </section>
+        {% endif %} {% for section in resume.customSections %}
+        <section>
+          <h2>{{ section.title }}</h2>
+          {% for item in section.items %}
+          <article>
+            {% if item.date %}
+            <div class="date">{{ item.date | month }}</div>
+            {% endif %}
+            <strong>{{ item.title }}</strong>
+            {% if item.subtitle %}
+            <div>{{ item.subtitle }}</div>
+            {% endif %} {% if item.url %}{{ link(item.url) }}{% endif %}
+          </article>
+          {% endfor %}
+        </section>
+        {% endfor %}
+      </aside>
+    </div>
+    {% if basics.footerNote %}
+    <footer>{{ basics.footerNote }}</footer>
+    {% endif %}
+  </body>
+</html>

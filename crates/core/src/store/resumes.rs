@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use rusqlite::{OptionalExtension, named_params};
 
 use super::Store;
@@ -158,6 +160,12 @@ impl Store {
         self.resume_file(file_id)
     }
 
+    /// Exports the current saved resume (reusing its cached PDF) and extracts parser text.
+    pub fn resume_ats_text(&mut self, id: i64) -> Result<String> {
+        let file = self.export_resume_pdf(id)?;
+        crate::pdf::extract_text(Path::new(&file.path))
+    }
+
     pub fn list_templates(&self) -> Result<Vec<TemplateInfo>> {
         templates::list(&self.data_dir)
     }
@@ -311,6 +319,26 @@ mod tests {
         assert_eq!(store.list_resumes()?.len(), 1);
         store.delete_resume(resume.id)?;
         assert!(store.list_resumes()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "starts a real browser"]
+    fn ats_text_reuses_pdf_export() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        let resume = store.create_resume(NewResume {
+            name: "ATS sample".into(),
+            content: Some(crate::templates::sample_content()),
+            ..Default::default()
+        })?;
+        let file = store.export_resume_pdf(resume.id)?;
+        let bytes = std::fs::read(&file.path).expect("read exported PDF");
+        let text = store.resume_ats_text(resume.id)?;
+        assert!(text.contains(&resume.content.basics.email));
+        let exports = store.resume(resume.id)?.exports;
+        assert_eq!(exports.len(), 1);
+        assert_eq!(exports[0].id, file.id);
+        assert_eq!(std::fs::read(&file.path).expect("read exported PDF"), bytes);
         Ok(())
     }
 

@@ -3,4 +3,4 @@
 /**
  * The lists in a profile, for removing or reordering an item.
  */
-export type ProfileSection = "experience" | "skill" | "education" | "certification" | "language" | "project";
+export type ProfileSection = "experience" | "skill" | "education" | "certification" | "language" | "project" | "customSection";

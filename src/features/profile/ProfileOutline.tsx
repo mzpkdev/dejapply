@@ -10,6 +10,7 @@ export function ProfileOutline({ profile }: { profile: Profile }) {
     { id: "education", label: "Education", count: profile.education.length },
     { id: "certification", label: "Certifications", count: profile.certifications.length },
     { id: "language", label: "Languages", count: profile.languages.length },
+    { id: "customSection", label: "Custom sections", count: profile.customSections.length },
   ];
   return (
     <nav

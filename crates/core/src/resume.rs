@@ -18,6 +18,7 @@ pub struct ResumeContent {
     pub certifications: Vec<ResumeCertification>,
     pub languages: Vec<ResumeLanguage>,
     pub projects: Vec<ResumeProject>,
+    pub custom_sections: Vec<ResumeCustomSection>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
@@ -31,6 +32,7 @@ pub struct ResumeBasics {
     pub location: String,
     pub links: Vec<Link>,
     pub summary: String,
+    pub footer_note: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
@@ -135,6 +137,7 @@ impl ResumeContent {
                 location: b.location.clone(),
                 links: b.links.clone(),
                 summary: b.summary.clone(),
+                footer_note: b.footer_note.clone(),
             },
             experience: profile
                 .experience
@@ -148,6 +151,23 @@ impl ResumeContent {
                     summary: e.summary.clone(),
                     bullets: bullets(&e.highlights),
                     technologies: e.technologies.clone(),
+                })
+                .collect(),
+            custom_sections: profile
+                .custom_sections
+                .iter()
+                .map(|section| ResumeCustomSection {
+                    title: section.title.clone(),
+                    items: section
+                        .items
+                        .iter()
+                        .map(|item| ResumeCustomSectionItem {
+                            title: item.title.clone(),
+                            subtitle: item.subtitle.clone(),
+                            date: item.date.clone(),
+                            url: item.url.clone(),
+                        })
+                        .collect(),
                 })
                 .collect(),
             skills,
@@ -270,4 +290,22 @@ pub struct Template {
     pub css: String,
     #[serde(default)]
     pub built_in: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct ResumeCustomSection {
+    pub title: String,
+    pub items: Vec<ResumeCustomSectionItem>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct ResumeCustomSectionItem {
+    pub title: String,
+    pub subtitle: String,
+    pub date: Option<String>,
+    pub url: Option<String>,
 }

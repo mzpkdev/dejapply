@@ -60,6 +60,7 @@ export const commands = {
     invoke<string>("render_resume_preview", { content, template }),
   /** Exports the saved resume to PDF and stores it among its exports. */
   exportResumePdf: (id: number) => invoke<ResumeFile>("export_resume_pdf", { id }),
+  resumeAtsText: (id: number) => invoke<string>("resume_ats_text", { id }),
   /** Exports, then asks where to save a copy. Resolves to the path, or null if cancelled. */
   saveResumePdf: (id: number) => invoke<string | null>("save_resume_pdf", { id }),
 };

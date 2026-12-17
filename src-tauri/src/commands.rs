@@ -206,6 +206,12 @@ pub async fn export_resume_pdf(state: State<'_, AppState>, id: i64) -> CommandRe
     with_store(&state, |store| store.export_resume_pdf(id))
 }
 
+/// Text extracted from the saved resume's PDF in parser reading order.
+#[tauri::command]
+pub async fn resume_ats_text(state: State<'_, AppState>, id: i64) -> CommandResult<String> {
+    with_store(&state, |store| store.resume_ats_text(id))
+}
+
 /// Exports the saved resume, then asks where to save a copy. Returns the chosen path, or
 /// nothing when the dialog is cancelled (the export is stored either way).
 #[tauri::command]

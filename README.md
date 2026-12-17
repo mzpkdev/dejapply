@@ -41,7 +41,19 @@ path skips the move.
 ## Resumes and PDF export
 
 A new resume starts as a copy of everything printable in the profile. Trim, reorder and reword
-it for the job. The built-in `classic` template uses one ATS-friendly column.
+it for the job. Use custom sections for courses, talks or other entries. Their titles,
+subtitles, dates and URLs print on the CV. Private entry details stay in the profile.
+The optional footer note in Basics prints once at the end of the CV.
+
+Choose `classic` for a simple layout, `timeline` for a work history with a compact sidebar,
+or `timeline-single` for a single reading column. Both timeline layouts embed
+[Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand) offline via
+`{{ quicksand() }}` in the style block. The [SIL Open Font License](crates/core/templates/timeline/OFL.txt)
+ships with the font.
+
+Open **ATS view** in the builder to see text extracted from the saved CV’s PDF. This
+creates an export if needed. The parser reads PDF content in stream order. Other
+parsers can interleave columns or place contact details differently.
 
 Templates use [minijinja](https://docs.rs/minijinja) HTML and a stylesheet. Your own go in
 `templates/<name>/template.html` and `style.css` under the data folder, or are saved with the
@@ -101,6 +113,7 @@ version; Claude sessions pick up the new MCP server when they restart.
 | `get_profile`, `update_profile_basics`, `save_profile_item`, `delete_profile_item`, `move_profile_item` | Read and edit the profile. Basics take partial updates; items are added with id 0 and replaced whole.                                            |
 | `list_resumes`, `get_resume`, `create_resume`, `update_resume`, `delete_resume`                         | Tailored resumes. `create_resume` without content copies the profile.                                                                            |
 | `export_resume_pdf`                                                                                     | Prints a resume to PDF, stores it, and optionally copies it to `copyTo`. `record_application` takes `resumeId` to export and record in one step. |
+| `resume_ats_text`                                                                                       | Takes `{ "id": 1 }` and returns `{ "text": "…" }` from the saved resume’s PDF.                                                                   |
 | `list_templates`, `get_template`, `save_template`                                                       | Resume templates; your own are checked by rendering sample content before saving.                                                                |
 
 The server's instructions tell the assistant to check before applying, record after, and

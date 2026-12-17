@@ -63,6 +63,13 @@ export function BasicsForm({ basics }: { basics: Basics }) {
         onChange={(summary) => set({ summary })}
       />
       <TextAreaField
+        label="Footer note"
+        hint="printable, e.g. a consent clause"
+        rows={3}
+        value={value.footerNote}
+        onChange={(footerNote) => set({ footerNote })}
+      />
+      <TextAreaField
         label="Notes"
         hint={PRIVATE_HINT}
         tinted

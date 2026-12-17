@@ -13,4 +13,4 @@ summary: string,
 /**
  * Private context never printed: goals, preferences, constraints, salary expectations.
  */
-notes: string, };
+notes: string, footerNote: string, };

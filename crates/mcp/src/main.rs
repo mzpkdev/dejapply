@@ -42,6 +42,12 @@ each bullet; use them to choose and reword what fits a posting, not to print ver
 - To tailor: create_resume (it starts as a full copy of the profile), then update_resume with \
 the trimmed, reordered and reworded content, then export_resume_pdf. Pass `resumeId` to \
 record_application instead of `resumePath` to record exactly that version as sent.
+- Built-in templates are classic, timeline (with a sidebar), and timeline-single (one column).
+- After tailoring, use resume_ats_text with the resume id to inspect PDF extraction order, \
+headings and contact details. This exports the saved content and reuses an unchanged PDF.
+- Custom profile sections use save_profile_item with section: customSection and fields \
+id, title, items. Each item has title, subtitle, optional date and url, and private details. \
+Their details stay private when copied into resume content. Basics.footerNote is printable.
 - When the user tells you new facts about their experience or skills, offer to save them to \
 the profile (save_profile_item, update_profile_basics).";
 
@@ -149,6 +155,11 @@ struct Exported {
     file: ResumeFile,
     /// Where the copy went, when copyTo was given.
     copied_to: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct AtsText {
+    text: String,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -292,7 +303,7 @@ impl Tracker {
 
     #[tool(
         description = "Get the user's full profile: basics, experience with highlights, \
-        projects, skills, education, certifications and languages, including private details \
+        projects, skills, education, certifications, languages and customSections, including private details \
         and notes. The source of truth for tailoring resumes."
     )]
     async fn get_profile(&self) -> ToolResult<Profile> {
@@ -301,7 +312,7 @@ impl Tracker {
 
     #[tool(
         description = "Change the profile basics (name, headline, contact details, links, \
-        summary, private notes). Only the fields given change; links replaces the whole list."
+        summary, printable footerNote, private notes). Only the fields given change; links replaces the whole list."
     )]
     async fn update_profile_basics(
         &self,
@@ -312,7 +323,8 @@ impl Tracker {
 
     #[tool(
         description = "Add or replace one profile entry: experience, project, skill, \
-        education, certification or language. Dates are YYYY-MM or YYYY; leave `end` out for \
+        education, certification, language or customSection. Custom sections have title and items \
+        with title, subtitle, optional date and url, and private details. Dates are YYYY-MM or YYYY; leave `end` out for \
         a current role. Highlights pair a printable `bullet` with private `details`."
     )]
     async fn save_profile_item(
@@ -416,6 +428,18 @@ impl Tracker {
             }
         };
         Ok(Json(Exported { file, copied_to }))
+    }
+
+    #[tool(
+        description = "Extract plain text from the saved resume's PDF in parser reading order, \
+        to inspect headings, contacts and column interleaving. Reuses an unchanged export. \
+        Other ATS parsers may read the same PDF differently."
+    )]
+    async fn resume_ats_text(
+        &self,
+        Parameters(IdParams { id }): Parameters<IdParams>,
+    ) -> ToolResult<AtsText> {
+        self.with_store(|store| store.resume_ats_text(id).map(|text| AtsText { text }))
     }
 
     #[tool(description = "List resume templates, built-in and the user's own.")]

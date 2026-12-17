@@ -1,0 +1,15 @@
+/* Keep contacts in the reading flow, even for parsers that infer columns from whitespace. */
+header {
+  display: block;
+}
+
+address {
+  margin-top: 2mm;
+  text-align: left;
+}
+
+address div {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 3mm;
+}

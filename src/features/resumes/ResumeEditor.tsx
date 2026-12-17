@@ -2,6 +2,7 @@ import type { ResumeContent } from "../../bindings/ResumeContent.ts";
 import { formatRange } from "../../lib/format.ts";
 import { TextField, TextAreaField } from "../../ui-toolkit/index.ts";
 import { LinksEditor } from "../shared/LinksEditor.tsx";
+import { CustomSectionEditor } from "./CustomSectionEditor.tsx";
 import { editBasics, type ContentEdit } from "./draft.ts";
 import {
   ExperienceEditor,
@@ -64,6 +65,13 @@ export function ResumeEditor({
           rows={4}
           value={b.summary}
           onChange={(summary) => setBasics({ summary })}
+        />
+        <TextAreaField
+          label="Footer note"
+          hint="printable, e.g. a consent clause"
+          rows={3}
+          value={b.footerNote}
+          onChange={(footerNote) => setBasics({ footerNote })}
         />
       </section>
       <EntrySection
@@ -151,6 +159,15 @@ export function ResumeEditor({
         label={(l) => [l.language, l.level].filter(Boolean).join(" · ")}
         Editor={LanguageEditor}
         fromProfile={profile?.languages ?? []}
+      />
+      <EntrySection
+        title="Custom sections"
+        items={content.customSections}
+        onChange={editSection("customSections")}
+        blank={() => ({ title: "", items: [] })}
+        label={(section) => section.title}
+        Editor={CustomSectionEditor}
+        fromProfile={profile?.customSections ?? []}
       />
     </div>
   );

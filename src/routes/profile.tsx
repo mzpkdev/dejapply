@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import {
   BasicsForm,
+  CustomSections,
   ProfileOutline,
   ExperienceSection,
   ProjectSection,
@@ -47,6 +48,7 @@ function ProfilePage() {
               <EducationSection items={data.education} />
               <CertificationSection items={data.certifications} />
               <LanguageSection items={data.languages} />
+              <CustomSections items={data.customSections} />
             </div>
           </div>
         </DraftGuard>

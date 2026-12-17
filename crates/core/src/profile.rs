@@ -25,6 +25,7 @@ text_enum! {
         Certification => "certification",
         Language => "language",
         Project => "project",
+        CustomSection => "customSection",
     }
 }
 
@@ -40,6 +41,7 @@ pub struct Profile {
     pub certifications: Vec<Certification>,
     pub languages: Vec<LanguageSkill>,
     pub projects: Vec<Project>,
+    pub custom_sections: Vec<CustomSection>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
@@ -57,6 +59,8 @@ pub struct Basics {
     pub summary: String,
     /// Private context never printed: goals, preferences, constraints, salary expectations.
     pub notes: String,
+    // Printable consent clause or other small note.
+    pub footer_note: String,
 }
 
 /// Changes to the basics; fields left out stay as they are. `links` replaces the whole list.
@@ -70,6 +74,7 @@ pub struct BasicsPatch {
     pub location: Option<String>,
     pub links: Option<Vec<Link>>,
     pub summary: Option<String>,
+    pub footer_note: Option<String>,
     pub notes: Option<String>,
 }
 
@@ -86,6 +91,7 @@ impl BasicsPatch {
         set(&mut basics.phone, self.phone);
         set(&mut basics.location, self.location);
         set(&mut basics.summary, self.summary);
+        set(&mut basics.footer_note, self.footer_note);
         set(&mut basics.notes, self.notes);
         if let Some(links) = self.links {
             basics.links = links;
@@ -225,4 +231,27 @@ pub enum ProfileItem {
     Certification(Certification),
     Language(LanguageSkill),
     Project(Project),
+    CustomSection(CustomSection),
+}
+
+/// A user-named list, e.g. courses, speaking or specializations. Set id to 0 to add one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct CustomSection {
+    pub id: i64,
+    pub title: String,
+    pub items: Vec<CustomSectionItem>,
+}
+
+/// The date can be a year or a free-form range. Details are private and stay in the profile.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct CustomSectionItem {
+    pub title: String,
+    pub subtitle: String,
+    pub date: Option<String>,
+    pub url: Option<String>,
+    pub details: String,
 }

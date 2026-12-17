@@ -67,6 +67,7 @@ pub fn run() {
             commands::list_templates,
             commands::render_resume_preview,
             commands::export_resume_pdf,
+            commands::resume_ats_text,
             commands::save_resume_pdf,
         ])
         .run(tauri::generate_context!())

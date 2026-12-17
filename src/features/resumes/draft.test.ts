@@ -14,6 +14,7 @@ const base: Draft = {
       location: "",
       links: [],
       summary: "",
+      footerNote: "",
     },
     experience: [],
     projects: [],
@@ -21,6 +22,7 @@ const base: Draft = {
     skills: [],
     certifications: [],
     languages: [],
+    customSections: [],
   },
 };
 

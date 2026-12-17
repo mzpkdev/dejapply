@@ -1,6 +1,7 @@
 //! Resume templates: Jinja-style HTML plus a stylesheet. Built-in ones ship in the binary;
 //! your own live in `<data dir>/templates/<name>/{template.html,style.css}`.
 
+use base64::Engine as _;
 use minijinja::value::Serde;
 use minijinja::{Environment, Value, context};
 
@@ -8,11 +9,42 @@ use crate::{DataDir, Error, Result, ResumeContent, Template, TemplateInfo};
 
 pub const DEFAULT_TEMPLATE: &str = "classic";
 
-const BUILT_IN: &[(&str, &str, &str)] = &[(
-    DEFAULT_TEMPLATE,
-    include_str!("../templates/classic/template.html"),
-    include_str!("../templates/classic/style.css"),
-)];
+const TIMELINE: &str = include_str!("../templates/timeline/template.html");
+const BUILT_IN: &[(&str, &str, &str)] = &[
+    (
+        DEFAULT_TEMPLATE,
+        include_str!("../templates/classic/template.html"),
+        include_str!("../templates/classic/style.css"),
+    ),
+    (
+        "timeline",
+        TIMELINE,
+        concat!(
+            include_str!("../templates/timeline/style.css"),
+            include_str!("../templates/timeline/sidebar.css")
+        ),
+    ),
+    (
+        "timeline-single",
+        TIMELINE,
+        concat!(
+            include_str!("../templates/timeline/style.css"),
+            include_str!("../templates/timeline/single.css")
+        ),
+    ),
+];
+
+// Embed at render time so get_template stays small and editable, even over MCP.
+fn quicksand() -> Value {
+    let font = base64::engine::general_purpose::STANDARD
+        .encode(include_bytes!("../templates/timeline/Quicksand.ttf"));
+    let license = include_str!("../templates/timeline/OFL.txt");
+    Value::from_safe_string(format!(
+        "/* {license} */
+        @font-face {{ font-family: Quicksand; font-weight: 300 700;
+          src: url(data:font/ttf;base64,{font}) format('truetype'); }}"
+    ))
+}
 
 fn built_in(name: &str) -> Option<Template> {
     BUILT_IN
@@ -136,6 +168,7 @@ pub(crate) fn delete(data_dir: &DataDir, name: &str) -> Result<()> {
 /// Renders resume content to a full HTML document.
 pub(crate) fn render(template: &Template, content: &ResumeContent) -> Result<String> {
     let mut env = Environment::new();
+    env.add_function("quicksand", quicksand);
     env.add_filter("month", month);
     env.add_filter("daterange", daterange);
     env.add_template_owned("resume.html", template.html.clone())
@@ -199,7 +232,17 @@ pub(crate) fn sample_content() -> ResumeContent {
                 url: "https://github.com/example".into(),
             }],
             summary: "Backend engineer focused on reliable systems.".into(),
+            footer_note: "I consent to processing my data for this application.".into(),
         },
+        custom_sections: vec![crate::ResumeCustomSection {
+            title: "Speaking".into(),
+            items: vec![crate::ResumeCustomSectionItem {
+                title: "Scaling Rust".into(),
+                subtitle: "Systems meetup".into(),
+                date: Some("2024-06".into()),
+                url: Some("https://example.com/talk".into()),
+            }],
+        }],
         experience: vec![ResumeExperience {
             company: "Acme".into(),
             title: "Senior Engineer".into(),
@@ -273,6 +316,19 @@ mod tests {
                 html.contains("Cut p99 latency by 80%"),
                 "{name} shows bullets"
             );
+            for text in [
+                "Speaking",
+                "Scaling Rust",
+                "Systems meetup",
+                "Jun 2024",
+                "I consent",
+            ] {
+                assert!(html.contains(text), "{name} shows {text}");
+            }
+            assert!(
+                html.contains(">github.com&#x2f;example<"),
+                "{name} prints contact URL"
+            );
             assert!(html.contains("@page"), "{name} inlines its stylesheet");
         }
         Ok(())
@@ -287,7 +343,7 @@ mod tests {
         mine.built_in = false;
         save(&data, &mine)?;
         let names: Vec<_> = list(&data)?.into_iter().map(|t| t.name).collect();
-        assert_eq!(names, ["classic", "mine"]);
+        assert_eq!(names, ["classic", "timeline", "timeline-single", "mine"]);
         assert_eq!(get(&data, "mine")?.css, mine.css);
 
         let broken = Template {
@@ -312,7 +368,7 @@ mod tests {
         );
 
         delete(&data, "mine")?;
-        assert_eq!(list(&data)?.len(), 1);
+        assert_eq!(list(&data)?.len(), BUILT_IN.len());
         Ok(())
     }
 }

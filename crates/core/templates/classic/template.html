@@ -17,7 +17,9 @@
         -%}
         <span>{{ item }}</span>
         {%- endfor -%} {%- for link in resume.basics.links -%}
-        <span><a href="{{ link.url }}">{{ link.label or link.url }}</a></span>
+        <span
+          ><a href="{{ link.url }}">{{ link.url | replace("https://", "") or link.label }}</a></span
+        >
         {%- endfor -%}
       </p>
     </header>
@@ -62,7 +64,7 @@
             {{ project.name }}{% if project.role %}<span class="at"> · {{ project.role }}</span>{%
             endif %}
           </h3>
-          {% if project.url %}<a class="dates" href="{{ project.url }}"
+          {% if project.url %}<a class="project-link" href="{{ project.url }}"
             >{{ project.url | replace("https://", "") }}</a
           >{% endif %}
         </div>
@@ -120,7 +122,10 @@
           {% for cert in resume.certifications %}
           <li>
             {{ cert.name }}{% if cert.issuer %}, {{ cert.issuer }}{% endif %}{% if cert.issued %}
-            <span class="dates">({{ cert.issued | month }})</span>{% endif %}
+            <span class="dates">({{ cert.issued | month }})</span>{% endif %} {% if cert.url %}<a
+              href="{{ cert.url }}"
+              >{{ cert.url | replace("https://", "") }}</a
+            >{% endif %}
           </li>
           {% endfor %}
         </ul>
@@ -139,6 +144,25 @@
       </div>
       {% endif %}
     </section>
+    {% endif %} {% for section in resume.customSections %}
+    <section>
+      <h2>{{ section.title }}</h2>
+      {% for item in section.items %}
+      <article class="entry">
+        <div class="entry-head">
+          <h3>
+            {{ item.title }}{% if item.subtitle %}<span class="at"> · {{ item.subtitle }}</span>{%
+            endif %}
+          </h3>
+          {% if item.date %}<span class="dates">{{ item.date | month }}</span>{% endif %}
+        </div>
+        {% if item.url %}<a href="{{ item.url }}">{{ item.url | replace("https://", "") }}</a>{%
+        endif %}
+      </article>
+      {% endfor %}
+    </section>
+    {% endfor %} {% if resume.basics.footerNote %}
+    <footer>{{ resume.basics.footerNote }}</footer>
     {% endif %}
   </body>
 </html>

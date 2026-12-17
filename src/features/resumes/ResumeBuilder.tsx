@@ -14,6 +14,7 @@ import {
   UnsavedChangesDialog,
   toaster,
 } from "../../ui-toolkit/index.ts";
+import { AtsView } from "./AtsView.tsx";
 import { editDraft, type Draft } from "./draft.ts";
 import { ExportList } from "./ExportList.tsx";
 import { ResumeEditor } from "./ResumeEditor.tsx";
@@ -78,6 +79,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
   });
 
   const busy = save.isPending || exportPdf.isPending;
+  const [ats, setAts] = useState(false);
   const [preview, setPreview] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
   const editorScroll = useRef(0);
@@ -186,6 +188,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
                 "Education",
                 "Certifications",
                 "Languages",
+                "Custom sections",
               ].map((label) => ({ label, value: label }))}
               onChange={(value) => {
                 const target = document.getElementById("resume-" + value);
@@ -200,7 +203,7 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             />
           </div>
           <section aria-label="CV" className="flex flex-col gap-3 border-t border-zinc-200 pt-4">
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
               <TextField label="Name" value={current.name} onChange={(name) => edit({ name })} />
               <TemplateSelect
                 value={current.template}
@@ -236,8 +239,23 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
             preview ? "flex" : "hidden",
           )}
         >
-          <div className="flex min-h-8 items-center justify-between">
-            <h2 className="font-serif text-lg font-semibold">Live preview</h2>
+          <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+            <h2 className="font-serif text-lg font-semibold">
+              {ats ? "ATS view" : "Live preview"}
+            </h2>
+            <Button
+              className="ml-auto"
+              variant="link"
+              size="sm"
+              title={
+                ats
+                  ? "Show the formatted CV"
+                  : "Read text from the saved CV’s PDF. Creates an export if needed."
+              }
+              onClick={() => setAts(!ats)}
+            >
+              {ats ? "Live preview" : "ATS view"}
+            </Button>
             <Button
               variant="link"
               size="sm"
@@ -248,7 +266,17 @@ export function ResumeBuilder({ resume }: { resume: Resume }) {
               Exports ({resume.exports.length}) <Icon name="arrowDown" />
             </Button>
           </div>
-          <ResumePreview content={current.content} template={current.template} />
+          {ats ? (
+            dirty ? (
+              <p className="text-sm text-zinc-600">
+                Save your changes to see the text extracted from the updated PDF.
+              </p>
+            ) : (
+              <AtsView resume={resume} />
+            )
+          ) : (
+            <ResumePreview content={current.content} template={current.template} />
+          )}
 
           <ExportList files={resume.exports} />
         </div>
