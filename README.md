@@ -15,6 +15,12 @@ app or over MCP and exported to PDF with an HTML + CSS template.
 ## Available positions
 
 Open **Positions** to browse the jobs saved in SQLite, newest discoveries first.
+Use **Add position** to save a job from any site. Paste the posting URL and enter
+the job title and company. Cities, work mode, seniority and skills are optional.
+The form saves locally without fetching the link or recording an application.
+Choose **Manual** to find these jobs again. Click the title to open the original link.
+Board refreshes don’t update manual entries. Dismiss them when they close.
+
 Typing, choosing a source, and switching filters search your local collection. **Search
 boards** sends the keyword and remote preference to the selected sources. Both manual
 searches and **Refresh** fetch up to three pages per board starting at page one.
@@ -181,6 +187,7 @@ Each client starts its own server. The desktop app can stay closed.
 
 | Tool                                                                                                    | What it does                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `add_position`                                                                                          | Saves a job from any site using `url`, `title` and `company`. Optional fields are `cities`, `workMode`, `seniority` and `skills`.                |
 | `search_positions`                                                                                      | Reads saved positions with filters and cursor pagination, including posting links, salaries and application matches.                             |
 | `refresh_positions`                                                                                     | Follows search results on one or all boards and saves the listings to Positions.                                                                 |
 | `check_applied`                                                                                         | Finds earlier applications by posting URL, job board id, company (legal forms like "sp. z o.o." ignored) and similar titles.                     |

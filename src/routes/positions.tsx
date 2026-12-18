@@ -5,6 +5,7 @@ import type { JobBoard } from "../bindings/JobBoard.ts";
 import type { Position } from "../bindings/Position.ts";
 import type { PositionGroup } from "../bindings/PositionGroup.ts";
 import type { PositionView } from "../bindings/PositionView.ts";
+import { AddPosition } from "../features/positions/AddPosition.tsx";
 import {
   activeFilters,
   initialFilters,
@@ -126,7 +127,9 @@ const PositionRow = memo(function PositionRow({
       <td className="py-3 pr-2 tabular-nums">
         {paid.length === 0 && (
           <span className="text-zinc-500">
-            {group.listings.some((l) => l.board === "bulldogjob" || l.board === "pracuj")
+            {group.listings.some(
+              (l) => l.board === "bulldogjob" || l.board === "pracuj" || l.board === "manual",
+            )
               ? "See posting"
               : "Undisclosed"}
           </span>
@@ -236,6 +239,7 @@ function BoardStatus({ board: { board, sync, pending, error } }: { board: Boards
 }
 
 function SourceStatus({ boards }: { boards: Boards }) {
+  if (!boards.length) return null;
   if (boards.length === 1) {
     const source = boards[0]!;
     return (
@@ -343,23 +347,25 @@ function Positions() {
               }}
             />
           </div>
-          <Button
-            type="submit"
-            title="Fetch up to three pages from each selected board"
-            variant="primary"
-            className="shrink-0 max-[980px]:px-1"
-            disabled={boards.every((b) => b.pending)}
-          >
-            {draft.trim() || remote ? "Search boards" : "Refresh"}{" "}
-            <Icon name="refresh" className="ml-1" />
-          </Button>
+          {boards.length > 0 && (
+            <Button
+              type="submit"
+              title="Fetch up to three pages from each selected board"
+              variant="primary"
+              className="shrink-0 max-[980px]:px-1"
+              disabled={boards.every((b) => b.pending)}
+            >
+              {draft.trim() || remote ? "Search boards" : "Refresh"}{" "}
+              <Icon name="refresh" className="ml-1" />
+            </Button>
+          )}
         </form>
       </div>
       <div className="flex items-center justify-between gap-2 border-b border-zinc-200">
-        <div className="-mb-px max-[1099px]:hidden">
+        <div className="-mb-px max-[1199px]:hidden">
           <ChipGroup {...sourceFilter} />
         </div>
-        <Select {...sourceFilter} hideLabel size="sm" className="w-40 min-[1100px]:hidden" />
+        <Select {...sourceFilter} hideLabel size="sm" className="w-40 min-[1200px]:hidden" />
         <div className="flex items-center gap-5 text-sm max-[980px]:text-xs">
           <label className="flex cursor-pointer items-center gap-2">
             <input
@@ -397,6 +403,12 @@ function Positions() {
             <Icon name="filters" className="mr-1" /> Filters
             {active.length > 0 && ` (${active.length})`}
           </Button>
+          <AddPosition
+            onSaved={() => {
+              clear();
+              setBoard("manual");
+            }}
+          />
           <output>
             {results.isPending
               ? "Reading saved positions…"
@@ -431,7 +443,7 @@ function Positions() {
           <h2 className="mb-1 font-serif text-xl font-semibold text-zinc-900">
             {busy ? "Looking for positions…" : "No matching saved positions"}
           </h2>
-          {!busy && (draft.trim() || remote) && (
+          {!busy && boards.length > 0 && (draft.trim() || remote) && (
             <p>Use Search boards to find more listings online.</p>
           )}
           {(draft || active.length > 0 || board || view !== "available") && (

@@ -180,3 +180,73 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     vi.unstubAllGlobals();
   }
 });
+
+test("manual positions keep form data on failure and switch to local results after saving", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  notifyManager.setScheduler(queueMicrotask);
+  const local = vi
+    .spyOn(commands, "listPositions")
+    .mockResolvedValue({ total: 0, groups: [], syncs: [] });
+  const sync = vi.spyOn(commands, "syncPositions").mockResolvedValue();
+  const add = vi
+    .spyOn(commands, "addPosition")
+    .mockRejectedValueOnce("Already saved")
+    .mockResolvedValue(23);
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: ["/positions"] }),
+  });
+  const client = new QueryClient();
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await router.load();
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      ),
+    );
+    const trigger = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent.trim() === "Add position",
+    )!;
+    await act(async () => trigger.click());
+    const form = document.querySelector<HTMLFormElement>('[role="dialog"] form')!;
+    const set = (name: string, value: string) => {
+      form.querySelector<HTMLInputElement>(`[name="${name}"]`)!.value = value;
+    };
+    set("url", "https://careers.example.org/jobs/1");
+    set("company", " Acme ");
+    set("title", "Developer");
+    set("workMode", "hybrid");
+    set("skills", "Rust, TypeScript, ");
+    const submit = async () =>
+      act(async () => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+    await submit();
+    expect(form.textContent).toContain("Already saved");
+    set("url", "https://careers.example.org/jobs/2");
+    await submit();
+    expect(add).toHaveBeenLastCalledWith({
+      url: "https://careers.example.org/jobs/2",
+      company: "Acme",
+      title: "Developer",
+      cities: [],
+      workMode: "hybrid",
+      skills: ["Rust", "TypeScript"],
+      seniority: [],
+    });
+    expect(local.mock.lastCall?.[0].board).toBe("manual");
+    expect(host.textContent).not.toContain("Refresh");
+    expect(sync).toHaveBeenCalledTimes(6);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+    notifyManager.setScheduler(defaultScheduler);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

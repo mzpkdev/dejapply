@@ -19,6 +19,7 @@ export const boardNames = {
   solid_jobs: "Solid.jobs",
   bulldogjob: "Bulldogjob",
   pracuj: "Pracuj.pl",
+  manual: "Manual",
 } satisfies Record<JobBoard, string>;
 
 type Request = { keyword: string; remote: boolean; page: number; background: boolean };

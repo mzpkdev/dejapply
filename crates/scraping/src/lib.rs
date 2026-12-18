@@ -24,6 +24,7 @@ pub fn last_page(board: JobBoard) -> u32 {
     match board {
         // Public HTML clamps later requests to the first 100 results.
         JobBoard::NoFluffJobs => 5,
+        JobBoard::Manual => 0,
         JobBoard::SolidJobs => 1,
         JobBoard::JustJoinIt | JobBoard::Bulldogjob | JobBoard::TheProtocol | JobBoard::Pracuj => {
             200
@@ -37,6 +38,7 @@ fn search_url(board: JobBoard, keyword: &str, remote: bool, page: u32) -> Result
         return Err("Invalid search or page number.".into());
     }
     let mut url = match board {
+        JobBoard::Manual => return Err("Manual positions cannot be refreshed.".into()),
         JobBoard::Bulldogjob => return bulldog::search_url(keyword, remote, page),
         JobBoard::Pracuj => return pracuj::search_url(keyword, remote, page),
         JobBoard::TheProtocol => return protocol::search_url(keyword, remote, page),
@@ -166,6 +168,7 @@ async fn fetch(
     }
     let html = std::str::from_utf8(&bytes).map_err(|_| INVALID)?;
     match board {
+        JobBoard::Manual => Err("Manual positions cannot be refreshed."),
         JobBoard::NoFluffJobs => no_fluff_jobs(html, page),
         JobBoard::JustJoinIt => just_join_it(html, &url, page),
         JobBoard::Bulldogjob => bulldog::parse(html, &url, page),
@@ -444,7 +447,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "contacts both public job boards"]
     async fn live_positions() {
-        for &board in JobBoard::ALL {
+        for &board in JobBoard::ALL.iter().filter(|&&b| last_page(b) > 0) {
             let mut seen = HashSet::new();
             let mut pages = Vec::new();
             crawl(board, "java", true, 1, 2, |number, page| {

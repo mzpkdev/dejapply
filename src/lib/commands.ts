@@ -6,6 +6,7 @@ import type { ApplicationSummary } from "../bindings/ApplicationSummary.ts";
 import type { AtsText } from "../bindings/AtsText.ts";
 import type { Basics } from "../bindings/Basics.ts";
 import type { JobBoard } from "../bindings/JobBoard.ts";
+import type { ManualPosition } from "../bindings/ManualPosition.ts";
 import type { NewResume } from "../bindings/NewResume.ts";
 import type { NewTimelineEvent } from "../bindings/NewTimelineEvent.ts";
 import type { Position } from "../bindings/Position.ts";
@@ -29,6 +30,7 @@ import type { TimelineEvent } from "../bindings/TimelineEvent.ts";
 export const commands = {
   appInfo: () => invoke<AppInfo>("app_info"),
 
+  addPosition: (position: ManualPosition) => invoke<number>("add_position", { position }),
   listPositions: (query: PositionQuery) => invoke<PositionResults>("list_positions", { query }),
   syncPositions: (
     board: JobBoard,

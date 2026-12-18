@@ -50,6 +50,7 @@ pub fn run() {
             commands::app_info,
             commands::sync_positions,
             commands::list_positions,
+            commands::add_position,
             commands::dismiss_position,
             commands::open_position,
             commands::search_applications,

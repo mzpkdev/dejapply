@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::normalize::{company_key, fold, title_key};
+use crate::normalize::{company_key, fold, title_key, url_key};
 use crate::{Contract, Error, PayPeriod, Result, SalaryRange, Store, WorkMode, time};
 
 text_enum! {
@@ -19,6 +19,7 @@ text_enum! {
         SolidJobs => "solid_jobs",
         Bulldogjob => "bulldogjob",
         Pracuj => "pracuj",
+        Manual => "manual",
     }
 }
 
@@ -35,15 +36,16 @@ impl JobBoard {
         }
     }
 
-    fn posting_base(self) -> &'static str {
-        match self {
+    fn posting_base(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Manual => return None,
             Self::NoFluffJobs => "https://nofluffjobs.com/pl/job/",
             Self::JustJoinIt => "https://justjoin.it/job-offer/",
             Self::TheProtocol => "https://theprotocol.it/szczegoly/praca/",
             Self::SolidJobs => "https://solid.jobs/offer/",
             Self::Bulldogjob => "https://bulldogjob.pl/companies/jobs/",
             Self::Pracuj => "https://www.pracuj.pl/praca/",
-        }
+        })
     }
 
     // Only the four boards with an ID in their public path can match a
@@ -79,14 +81,83 @@ impl JobBoard {
 
     pub fn posting_url(self, slug: &str) -> Option<String> {
         match self {
+            Self::Manual => return manual_url(slug).map(String::from),
             Self::NoFluffJobs | Self::JustJoinIt if !valid_name(slug) => return None,
             Self::NoFluffJobs | Self::JustJoinIt => (),
             _ => {
                 self.path_id(slug)?;
             }
         }
-        Some(format!("{}{slug}", self.posting_base()))
+        Some(format!("{}{slug}", self.posting_base()?))
     }
+}
+
+// A manual slug is the complete link. Validate again when opening it via IPC.
+fn manual_url(raw: &str) -> Option<url::Url> {
+    let raw = raw.trim();
+    if raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let url = url::Url::parse(raw).ok()?;
+    (matches!(url.scheme(), "http" | "https")
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then_some(url)
+}
+
+// Arbitrary career sites can identify postings by query parameter or hash route.
+// Keep those identifiers while ignoring common tracking tags.
+fn manual_key(mut url: url::Url) -> String {
+    let mut params: Vec<_> = url
+        .query_pairs()
+        .filter(|(k, _)| {
+            let key = k.to_ascii_lowercase();
+            !key.starts_with("utm_")
+                && !matches!(key.as_str(), "refid" | "trackingid" | "gclid" | "fbclid")
+        })
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    params.sort();
+    url.set_query(None);
+    if !params.is_empty() {
+        url.query_pairs_mut().extend_pairs(params);
+    }
+    if matches!(url.fragment(), Some("" | "apply")) {
+        url.set_fragment(None);
+    }
+    let host = url.host_str().unwrap_or_default();
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    format!(
+        "{host}{}{}{}",
+        &url[url::Position::AfterHost..url::Position::BeforePath],
+        url.path().trim_end_matches('/'),
+        &url[url::Position::AfterPath..]
+    )
+}
+
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ManualPosition {
+    #[schemars(description = "Direct HTTP or HTTPS link to the job posting.")]
+    pub url: String,
+    pub title: String,
+    pub company: String,
+    #[serde(default)]
+    pub cities: Vec<String>,
+    pub work_mode: Option<WorkMode>,
+    #[serde(default)]
+    pub seniority: Vec<String>,
+    #[serde(default)]
+    pub skills: Vec<String>,
+}
+
+fn trimmed(values: Vec<String>) -> Vec<String> {
+    values
+        .into_iter()
+        .filter_map(|value| super::clean(Some(value)))
+        .collect()
 }
 
 fn valid_name(name: &str) -> bool {
@@ -325,6 +396,55 @@ impl Store {
         )?)
     }
 
+    pub fn add_position(&mut self, input: ManualPosition) -> Result<i64> {
+        let url = manual_url(&input.url).ok_or_else(|| {
+            Error::invalid("Enter an HTTP or HTTPS posting URL without credentials.")
+        })?;
+        let title =
+            super::clean(Some(input.title)).ok_or_else(|| Error::invalid("Enter a job title."))?;
+        let company =
+            super::clean(Some(input.company)).ok_or_else(|| Error::invalid("Enter a company."))?;
+        let board = JobBoard::Manual;
+        let item = Position {
+            board,
+            slug: url.to_string(),
+            external_id: manual_key(url),
+            title,
+            company,
+            cities: trimmed(input.cities),
+            work_mode: input.work_mode,
+            seniority: trimmed(input.seniority),
+            skills: trimmed(input.skills),
+            salary: None,
+            expires_at: None,
+        };
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some((source, slug)) = posting_identity(&url_key(&item.slug)) {
+            let slug = slug.replace("%2C", ",").replace("%2c", ",");
+            if tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM position_listings
+                 WHERE board=? AND (slug=? OR external_id=?))",
+                params![source, slug, source.path_id(&slug)],
+                |r| r.get::<_, bool>(0),
+            )? {
+                return Err(Error::invalid(
+                    "This posting is already saved from a job board.",
+                ));
+            }
+        }
+        let key = item.external_id.clone();
+        Self::store_listings(&tx, board, "", vec![item], &time::now())?;
+        let id = tx.query_row(
+            "SELECT position_id FROM position_listings WHERE board=? AND external_id=?",
+            params![board, key],
+            |r| r.get(0),
+        )?;
+        tx.commit()?;
+        Ok(id)
+    }
+
     pub fn save_positions(
         &mut self,
         board: JobBoard,
@@ -349,10 +469,33 @@ impl Store {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let keyword = keyword.trim().to_lowercase();
+        if board == JobBoard::Manual {
+            return Err(Error::invalid("Manual positions cannot be refreshed."));
+        }
+        Self::store_listings(&tx, board, &keyword, result.listings, now)?;
+        // A refresh of page one shouldn't reset the backfill cursor.
+        tx.execute(
+            "INSERT INTO position_syncs(board, keyword, remote, last_success, page, has_more)
+             VALUES (?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(board,keyword,remote) DO UPDATE SET last_success=excluded.last_success,
+             page=max(page,excluded.page), has_more=CASE WHEN excluded.page>=page THEN excluded.has_more ELSE has_more END",
+            params![board,keyword,remote,now,page,result.has_more],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn store_listings(
+        tx: &Transaction<'_>,
+        board: JobBoard,
+        keyword: &str,
+        listings: Vec<Position>,
+        now: &str,
+    ) -> Result<()> {
         let mut affected = HashSet::new();
         let mut seen_ids = HashSet::new();
         let mut seen_slugs = HashSet::new();
-        for item in result.listings {
+        for item in listings {
             if item.board != board
                 || item.external_id.is_empty()
                 || board.posting_url(&item.slug).is_none()
@@ -381,6 +524,11 @@ impl Store {
                 })
                 .optional()?;
             let (id, position, changed) = if let Some((id, mut position, old_key, payload)) = old {
+                if board == JobBoard::Manual {
+                    return Err(Error::invalid(
+                        "This posting is already saved. Check Dismissed if it’s hidden.",
+                    ));
+                }
                 if old_key != key {
                     affected.extend(old_key);
                     affected.extend(key.clone());
@@ -394,14 +542,14 @@ impl Store {
                         )
                         .optional()?
                     {
-                        position = new_position(&tx, dismissed)?;
+                        position = new_position(tx, dismissed)?;
                     }
                 }
                 let previous: Position = serde_json::from_str(&payload)?;
                 (Some(id), position, previous.salary != item.salary)
             } else {
                 affected.extend(key.clone());
-                (None, new_position(&tx, false)?, false)
+                (None, new_position(tx, false)?, false)
             };
             let text = format!(
                 "{} {} {} {} {}",
@@ -451,17 +599,8 @@ impl Store {
             }
         }
         for key in affected {
-            reconcile(&tx, &key)?;
+            reconcile(tx, &key)?;
         }
-        // A refresh of page one shouldn't reset the backfill cursor.
-        tx.execute(
-            "INSERT INTO position_syncs(board, keyword, remote, last_success, page, has_more)
-             VALUES (?1,?2,?3,?4,?5,?6)
-             ON CONFLICT(board,keyword,remote) DO UPDATE SET last_success=excluded.last_success,
-             page=max(page,excluded.page), has_more=CASE WHEN excluded.page>=page THEN excluded.has_more ELSE has_more END",
-            params![board,keyword,remote,now,page,result.has_more],
-        )?;
-        tx.commit()?;
         Ok(())
     }
 
@@ -487,7 +626,7 @@ fn posting_identity(url_key: &str) -> Option<(JobBoard, &str)> {
     }
     JobBoard::ALL.iter().find_map(|&board| {
         let base = board
-            .posting_base()
+            .posting_base()?
             .trim_start_matches("https://")
             .trim_start_matches("www.");
         url_key.strip_prefix(base).map(|slug| (board, slug))
@@ -543,12 +682,20 @@ impl Store {
         let mut by_id = tx
             .prepare("SELECT position_id FROM position_listings WHERE board=? AND external_id=?")?;
         let mut statement = tx.prepare(
-            "SELECT id, url_key, source, external_id, company_key, agency_key, title_key
+            "SELECT id, url_key, source, external_id, company_key, agency_key, title_key, posting_url
              FROM applications ORDER BY applied_on, id",
         )?;
         let mut rows = statement.query([])?;
         while let Some(row) = rows.next()? {
             let id: i64 = row.get(0)?;
+            if let Some(raw) = row.get::<_, Option<String>>(7)?
+                && let Some(url) = manual_url(&raw)
+                && let Some(position) = by_id
+                    .query_row(params![JobBoard::Manual, manual_key(url)], |r| r.get(0))
+                    .optional()?
+            {
+                applied.insert(position, id);
+            }
             if let Some(url) = row.get::<_, Option<String>>(1)?
                 && let Some((board, slug)) = posting_identity(&url)
             {
@@ -687,6 +834,124 @@ mod tests {
             salary: None,
             expires_at: None,
         }
+    }
+
+    fn manual(url: &str) -> ManualPosition {
+        ManualPosition {
+            url: url.into(),
+            company: "  Acme  ".into(),
+            title: " Developer ".into(),
+            work_mode: Some(WorkMode::Remote),
+            cities: vec![" Łódź ".into()],
+            skills: vec![" Rust ".into(), " ".into()],
+            seniority: vec![],
+        }
+    }
+
+    #[test]
+    fn manual_entries_survive_restart_and_match_only_their_own_posting() -> Result<()> {
+        let (dir, mut store) = temp_store();
+        let link = "https://careers.example.org/jobs?opening=42&utm_source=site";
+        let id = store.add_position(manual(link))?;
+        let clean = "https://careers.example.org/jobs?opening=42";
+        assert!(store.add_position(manual(clean)).is_err());
+        let other = store.add_position(manual("https://careers.example.org/jobs?opening=43"))?;
+        drop(store);
+        let mut store = Store::open(crate::DataDir::at(dir.path()))?;
+        let filter = PositionQuery {
+            board: Some(JobBoard::Manual),
+            skill: "rust".into(),
+            city: "lodz".into(),
+            work_mode: Some(WorkMode::Remote),
+            ..query(PositionView::Available)
+        };
+        let saved = store.positions(&filter)?;
+        assert_eq!(saved.total, 2);
+        assert!(saved.syncs.is_empty());
+        assert!(saved.groups.iter().all(|g| g.applied_id.is_none()));
+        let listing = &saved.groups.iter().find(|g| g.id == id).unwrap().listings[0];
+        assert_eq!(listing.company, "Acme");
+        assert_eq!(listing.title, "Developer");
+        assert_eq!(listing.skills, ["Rust"]);
+        assert_eq!(listing.board.posting_url(&listing.slug).unwrap(), link);
+        let application = store
+            .record_application(
+                NewApplication {
+                    company: Some("Acme".into()),
+                    title: "Developer".into(),
+                    posting_url: Some(clean.into()),
+                    ..Default::default()
+                },
+                false,
+                Origin::Mcp,
+            )?
+            .application
+            .unwrap();
+        assert_eq!(
+            store
+                .positions(&filter)?
+                .groups
+                .iter()
+                .find(|g| g.id == id)
+                .unwrap()
+                .applied_id,
+            Some(application.id)
+        );
+        let remaining = store.positions(&query(PositionView::NotApplied))?;
+        assert_eq!(remaining.total, 1);
+        assert_eq!(remaining.groups[0].id, other);
+        store.dismiss_position(id, true)?;
+        assert!(store.add_position(manual(link)).is_err());
+        assert_eq!(
+            store.positions(&query(PositionView::Dismissed))?.groups[0].id,
+            id
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn manual_entries_validate_before_saving_and_opening() -> Result<()> {
+        let (_dir, mut store) = temp_store();
+        for url in [
+            "",
+            "file:///etc/hosts",
+            "javascript:alert(1)",
+            "https://",
+            "https://name:password@jobs.test",
+            "https://example.com/a b",
+        ] {
+            assert!(JobBoard::Manual.posting_url(url).is_none());
+            assert!(store.add_position(manual(url)).is_err());
+        }
+        let job = || manual("https://example.com/jobs");
+        assert!(
+            store
+                .add_position(ManualPosition {
+                    company: " ".into(),
+                    ..job()
+                })
+                .is_err()
+        );
+        assert!(
+            store
+                .add_position(ManualPosition {
+                    title: " ".into(),
+                    ..job()
+                })
+                .is_err()
+        );
+        assert_eq!(store.positions(&query(PositionView::Available))?.total, 0);
+        let board = JobBoard::JustJoinIt;
+        store.save_positions(board, "", false, 1, page(vec![listing(board, "1")]))?;
+        assert!(
+            store
+                .add_position(manual(
+                    "https://justjoin.it/job-offer/acme-technical-1?utm_source=mail"
+                ))
+                .is_err()
+        );
+        assert_eq!(store.positions(&query(PositionView::Available))?.total, 1);
+        Ok(())
     }
 
     #[test]

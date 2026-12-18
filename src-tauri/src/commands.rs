@@ -1,5 +1,5 @@
 use dejapply_core::{
-    AppInfo, Application, ApplicationSummary, AtsText, Basics, JobBoard, NewResume,
+    AppInfo, Application, ApplicationSummary, AtsText, Basics, JobBoard, ManualPosition, NewResume,
     NewTimelineEvent, Origin, PositionQuery, PositionResults, Profile, ProfileItem, ProfileSection,
     Resume, ResumeContent, ResumeFile, ResumeSummary, ResumeUpdate, SearchQuery, Store,
     TemplateInfo, TimelineEvent,
@@ -239,6 +239,11 @@ pub async fn save_resume_pdf(
 }
 
 // Available positions
+
+#[tauri::command]
+pub fn add_position(state: State<'_, AppState>, position: ManualPosition) -> CommandResult<i64> {
+    with_store(&state, |store| store.add_position(position))
+}
 
 #[tauri::command]
 pub async fn sync_positions(
