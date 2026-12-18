@@ -100,7 +100,7 @@ pub struct Answer {
 }
 
 /// An application to record. Give `company`, `agency` or both.
-#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NewApplication {
     /// The employer. Leave out when a recruitment agency hides it.
@@ -292,4 +292,5 @@ pub struct RecordOutcome {
     pub application: Option<Application>,
     /// Earlier applications that matched, likely duplicates first.
     pub matches: Vec<DuplicateMatch>,
+    pub pending: Vec<crate::PendingApplication>,
 }

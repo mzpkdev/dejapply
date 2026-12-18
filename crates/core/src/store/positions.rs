@@ -19,18 +19,22 @@ text_enum! {
         SolidJobs => "solid_jobs",
         Bulldogjob => "bulldogjob",
         Pracuj => "pracuj",
+        CivilService => "civil_service",
+        Coi => "coi",
         Manual => "manual",
     }
 }
 
 impl JobBoard {
-    fn from_source(source: &str) -> Option<Self> {
+    pub(crate) fn from_source(source: &str) -> Option<Self> {
         match fold(source).replace(' ', "").as_str() {
             "nofluffjobs" | "nofluffjobscom" | "nfj" => Some(Self::NoFluffJobs),
             "justjoinit" | "jjit" => Some(Self::JustJoinIt),
             "theprotocol" | "theprotocolit" => Some(Self::TheProtocol),
             "solidjobs" => Some(Self::SolidJobs),
             "bulldogjob" | "bulldogjobpl" => Some(Self::Bulldogjob),
+            "coi" | "coigovpl" | "centralnyosrodekinformatyki" => Some(Self::Coi),
+            "civilservice" | "rekrutacjegovpl" => Some(Self::CivilService),
             "pracuj" | "pracujpl" => Some(Self::Pracuj),
             _ => None,
         }
@@ -38,6 +42,8 @@ impl JobBoard {
 
     fn posting_base(self) -> Option<&'static str> {
         Some(match self {
+            Self::Coi => "https://www.coi.gov.pl/oferty-pracy/oferta/",
+            Self::CivilService => "https://rekrutacje.gov.pl/kandydat/szczegoly-ogloszenia/",
             Self::Manual => return None,
             Self::NoFluffJobs => "https://nofluffjobs.com/pl/job/",
             Self::JustJoinIt => "https://justjoin.it/job-offer/",
@@ -48,11 +54,17 @@ impl JobBoard {
         })
     }
 
-    // Only the four boards with an ID in their public path can match a
+    // Only the boards with an ID in their public path can match a
     // previously saved application URL after the human-readable title changes.
-    fn path_id(self, slug: &str) -> Option<&str> {
+    pub(super) fn path_id(self, slug: &str) -> Option<&str> {
         let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
         let (id, name) = match self {
+            Self::CivilService => (slug, slug),
+            Self::Coi => {
+                // Both /oferta/123 and /oferta/title-123 identify the same vacancy.
+                let id = slug.rsplit('-').next()?;
+                (id, slug)
+            }
             Self::SolidJobs => slug.split_once('/')?,
             Self::Bulldogjob => slug.split_once('-')?,
             Self::Pracuj | Self::TheProtocol => {
@@ -61,7 +73,7 @@ impl JobBoard {
             }
             _ => return None,
         };
-        let valid_id = if self == Self::TheProtocol {
+        let valid_id = if matches!(self, Self::TheProtocol | Self::CivilService) {
             id.len() == 36
                 && id.bytes().enumerate().all(|(i, c)| {
                     if matches!(i, 8 | 13 | 18 | 23) {
@@ -180,6 +192,13 @@ pub struct Position {
     pub work_mode: Option<WorkMode>,
     pub seniority: Vec<String>,
     pub skills: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub category: Option<String>,
+    // Published pay when the source omits the period, excluded from rate comparisons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub salary_text: Option<String>,
     pub salary: Option<SalaryRange>,
     pub expires_at: Option<String>,
 }
@@ -415,6 +434,8 @@ impl Store {
             work_mode: input.work_mode,
             seniority: trimmed(input.seniority),
             skills: trimmed(input.skills),
+            category: None,
+            salary_text: None,
             salary: None,
             expires_at: None,
         };
@@ -546,14 +567,19 @@ impl Store {
                     }
                 }
                 let previous: Position = serde_json::from_str(&payload)?;
-                (Some(id), position, previous.salary != item.salary)
+                (
+                    Some(id),
+                    position,
+                    previous.salary != item.salary || previous.salary_text != item.salary_text,
+                )
             } else {
                 affected.extend(key.clone());
                 (None, new_position(tx, false)?, false)
             };
             let text = format!(
-                "{} {} {} {} {}",
+                "{} {} {} {} {} {}",
                 item.title,
+                item.category.as_deref().unwrap_or_default(),
                 item.company,
                 item.cities.join(" "),
                 item.skills.join(" "),
@@ -619,10 +645,17 @@ impl Store {
     }
 }
 
-fn posting_identity(url_key: &str) -> Option<(JobBoard, &str)> {
+pub(super) fn posting_identity(url_key: &str) -> Option<(JobBoard, &str)> {
     // Journal URL keys already omit schemes, www., trailing slashes and tracking parameters.
     if let Some(slug) = url_key.strip_prefix("nofluffjobs.com/job/") {
         return Some((JobBoard::NoFluffJobs, slug));
+    }
+    if let Some(path) = url_key.strip_prefix("kariera.coi.gov.pl/pl/")
+        && let Some((_, id)) = path.rsplit_once(",ja,")
+        && !id.is_empty()
+        && id.bytes().all(|c| c.is_ascii_digit())
+    {
+        return Some((JobBoard::Coi, id));
     }
     JobBoard::ALL.iter().find_map(|&board| {
         let base = board
@@ -682,47 +715,67 @@ impl Store {
         let mut by_id = tx
             .prepare("SELECT position_id FROM position_listings WHERE board=? AND external_id=?")?;
         let mut statement = tx.prepare(
-            "SELECT id, url_key, source, external_id, company_key, agency_key, title_key, posting_url
-             FROM applications ORDER BY applied_on, id",
+            "SELECT a.id, a.url_key, a.source, a.external_id, a.company_key, a.agency_key,
+                    a.title_key, a.posting_url, s.aliases
+             FROM applications a LEFT JOIN submission_attempts s ON s.application_id=a.id
+             ORDER BY a.applied_on, a.id",
         )?;
         let mut rows = statement.query([])?;
         while let Some(row) = rows.next()? {
             let id: i64 = row.get(0)?;
-            if let Some(raw) = row.get::<_, Option<String>>(7)?
-                && let Some(url) = manual_url(&raw)
-                && let Some(position) = by_id
-                    .query_row(params![JobBoard::Manual, manual_key(url)], |r| r.get(0))
-                    .optional()?
-            {
-                applied.insert(position, id);
-            }
-            if let Some(url) = row.get::<_, Option<String>>(1)?
-                && let Some((board, slug)) = posting_identity(&url)
-            {
-                let slug = slug.replace("%2C", ",").replace("%2c", ",");
-                let position = if let Some(id) = board.path_id(&slug) {
-                    by_id
-                        .query_row(params![board, id], |r| r.get(0))
+            let mut mark = |raw: Option<&str>,
+                            key: Option<&str>,
+                            source: Option<&str>,
+                            external: Option<&str>|
+             -> Result<()> {
+                if let Some(url) = raw.and_then(manual_url)
+                    && let Some(position) = by_id
+                        .query_row(params![JobBoard::Manual, manual_key(url)], |r| r.get(0))
                         .optional()?
-                } else {
-                    by_url
-                        .query_row(params![board, slug], |r| r.get(0))
-                        .optional()?
-                };
-                if let Some(position) = position {
+                {
                     applied.insert(position, id);
                 }
-            }
-            if let Some(board) = row
-                .get::<_, Option<String>>(2)?
-                .as_deref()
-                .and_then(JobBoard::from_source)
-                && let Some(external) = row.get::<_, Option<String>>(3)?
-                && let Some(position) = by_id
-                    .query_row(params![board, external], |r| r.get(0))
-                    .optional()?
-            {
-                applied.insert(position, id);
+                if let Some((board, slug)) = key.and_then(posting_identity) {
+                    let slug = slug.replace("%2C", ",").replace("%2c", ",");
+                    let position = if let Some(id) = board.path_id(&slug) {
+                        by_id
+                            .query_row(params![board, id], |r| r.get(0))
+                            .optional()?
+                    } else {
+                        by_url
+                            .query_row(params![board, slug], |r| r.get(0))
+                            .optional()?
+                    };
+                    if let Some(position) = position {
+                        applied.insert(position, id);
+                    }
+                }
+                if let Some(board) = source.and_then(JobBoard::from_source)
+                    && let Some(external) = external
+                    && let Some(position) = by_id
+                        .query_row(params![board, external], |r| r.get(0))
+                        .optional()?
+                {
+                    applied.insert(position, id);
+                }
+                Ok(())
+            };
+            mark(
+                row.get::<_, Option<String>>(7)?.as_deref(),
+                row.get::<_, Option<String>>(1)?.as_deref(),
+                row.get::<_, Option<String>>(2)?.as_deref(),
+                row.get::<_, Option<String>>(3)?.as_deref(),
+            )?;
+            if let Some(aliases) = row.get::<_, Option<String>>(8)? {
+                for alias in serde_json::from_str::<Vec<crate::ListingAlias>>(&aliases)? {
+                    let raw = alias.posting_url.as_deref();
+                    mark(
+                        raw,
+                        raw.map(url_key).as_deref(),
+                        alias.source.as_deref(),
+                        alias.external_id.as_deref(),
+                    )?;
+                }
             }
             for column in [4, 5] {
                 if let Some(company) = row.get::<_, Option<String>>(column)? {
@@ -831,6 +884,8 @@ mod tests {
             work_mode: Some(WorkMode::Hybrid),
             seniority: vec!["Senior".into()],
             skills: vec![],
+            category: None,
+            salary_text: None,
             salary: None,
             expires_at: None,
         }
@@ -968,7 +1023,22 @@ mod tests {
                 .is_none()
         );
         let uuid = "01000000-7263-6b8a-62c5-08df5c58fac4";
+        assert_eq!(
+            JobBoard::Coi.path_id("dev-warszawa---hybrydowa-123"),
+            Some("123")
+        );
+        assert_eq!(
+            posting_identity("kariera.coi.gov.pl/pl/dev,ja,123"),
+            Some((JobBoard::Coi, "123"))
+        );
         for (board, name, id, slug) in [
+            (JobBoard::Coi, "coi.gov.pl", "123", "123".into()),
+            (
+                JobBoard::CivilService,
+                "rekrutacje.gov.pl",
+                uuid,
+                uuid.into(),
+            ),
             (
                 JobBoard::TheProtocol,
                 "theprotocol.it",
@@ -1020,7 +1090,7 @@ mod tests {
         let q = query(PositionView::Available);
         let before = store.positions(&q)?;
         assert_eq!(before.total, 1);
-        assert_eq!(before.groups[0].listings.len(), 4);
+        assert_eq!(before.groups[0].listings.len(), 6);
         let application = store
             .record_application(
                 NewApplication {

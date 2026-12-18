@@ -28,4 +28,5 @@ pub use profile::*;
 pub use resume::*;
 pub use store::Store;
 pub use store::positions::*;
+pub use store::submissions::*;
 pub use watch::ChangeWatcher;

@@ -49,8 +49,12 @@ const PositionRow = memo(function PositionRow({
   onDismiss: ReturnType<typeof usePositions>["dismiss"]["mutate"];
 }) {
   const p = group.listings[0]!;
-  const paid = group.listings.flatMap(({ salary, board }) =>
-    salary ? [{ ...formatSalary(salary), board }] : [],
+  const paid = group.listings.flatMap(({ salary, salaryText, board }) =>
+    salary
+      ? [{ ...formatSalary(salary), board }]
+      : salaryText
+        ? [{ amount: salaryText, contract: "Period unspecified", board }]
+        : [],
   );
   const sharedPay =
     paid.length === group.listings.length &&
@@ -119,7 +123,7 @@ const PositionRow = memo(function PositionRow({
         )}
       </td>
       <td className="py-3 pr-4">
-        <div className="capitalize">{p.seniority.join(" / ") || "—"}</div>
+        <div className="capitalize">{p.seniority.join(" / ") || p.category || "—"}</div>
         <div className="mt-0.5 text-xs text-zinc-500" title={p.skills.join(", ")}>
           {p.skills.slice(0, 3).join(" · ")}
         </div>
@@ -128,7 +132,12 @@ const PositionRow = memo(function PositionRow({
         {paid.length === 0 && (
           <span className="text-zinc-500">
             {group.listings.some(
-              (l) => l.board === "bulldogjob" || l.board === "pracuj" || l.board === "manual",
+              (l) =>
+                l.board === "bulldogjob" ||
+                l.board === "pracuj" ||
+                l.board === "civil_service" ||
+                l.board === "coi" ||
+                l.board === "manual",
             )
               ? "See posting"
               : "Undisclosed"}
@@ -362,7 +371,7 @@ function Positions() {
         </form>
       </div>
       <div className="flex items-center justify-between gap-2 border-b border-zinc-200">
-        <div className="-mb-px max-[1199px]:hidden">
+        <div className="-mb-px max-[1199px]:hidden [&>div]:gap-x-4">
           <ChipGroup {...sourceFilter} />
         </div>
         <Select {...sourceFilter} hideLabel size="sm" className="w-40 min-[1200px]:hidden" />

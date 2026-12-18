@@ -35,18 +35,23 @@ the advertised starting amount. Contract and pay filters rely on the salary data
 the board provides. A single listing must match all filters, even when several
 sources share a row. **Clear filters** keeps the keyword, source and view.
 
-Choose **All sources** to search the six boards concurrently, or select a board to
+Choose **All sources** to search the eight boards concurrently, or select a board to
 search it alone. Expand the source count to see the last update and page for each board.
 Each source stops independently when it runs out of pages or repeats a page.
 
-| Board          | MCP `board`     | Search coverage                                                                                                                                  |
-| -------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| No Fluff Jobs  | `no_fluff_jobs` | Reads new results from **Load more** up to five pages of exact matches.                                                                          |
-| Just Join IT   | `just_join_it`  | Follows **Next** and numbered links.                                                                                                             |
-| theprotocol.it | `the_protocol`  | IT jobs by keyword, with remote filters and numbered pages.                                                                                      |
-| Solid.jobs     | `solid_jobs`    | One public page of up to 30 offers. Common technologies have their own pages. Other terms filter the available IT or remote IT listings locally. |
-| Bulldogjob     | `bulldogjob`    | Treats the keyword as a technology tag. Salary summaries lack a pay period, so check the posting for pay.                                        |
-| Pracuj.pl      | `pracuj`        | IT development and administration categories. A posting advertised in multiple cities appears once with a representative link.                   |
+| Board                                       | MCP `board`     | Search coverage                                                                                                                                  |
+| ------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No Fluff Jobs                               | `no_fluff_jobs` | Reads new results from **Load more** up to five pages of exact matches.                                                                          |
+| Just Join IT                                | `just_join_it`  | Follows **Next** and numbered links.                                                                                                             |
+| theprotocol.it                              | `the_protocol`  | IT jobs by keyword, with remote filters and numbered pages.                                                                                      |
+| Solid.jobs                                  | `solid_jobs`    | One public page of up to 30 offers. Common technologies have their own pages. Other terms filter the available IT or remote IT listings locally. |
+| Bulldogjob                                  | `bulldogjob`    | Treats the keyword as a technology tag. Salary summaries lack a pay period, so check the posting for pay.                                        |
+| Pracuj.pl                                   | `pracuj`        | IT development and administration categories. A posting advertised in multiple cities appears once with a representative link.                   |
+| [Civil service](https://rekrutacje.gov.pl/) | `civil_service` | Open Polish government vacancies, 20 per page. Deadlines include the final day in Poland. Remote means remote work is possible.                  |
+| [COI](https://www.coi.gov.pl/oferty-pracy)  | `coi`           | Centralny Ośrodek Informatyki. Includes the offers behind **Więcej ofert** in one request. Filters the title, category and location locally.     |
+
+COI pay ranges without a period appear as published in `salaryText`. They qualify
+for the salary-only filter and stay out of minimum hourly or monthly comparisons.
 
 While Positions is open, all boards check their unfiltered first page in the
 background every three minutes. A failed request leaves
@@ -72,7 +77,7 @@ journal. **Similar application** is a weaker employer or agency and title match,
 still appears under **Not applied**. Browsing and importing jobs never record applications.
 
 The scrapers read embedded data from public search pages. If one site changes its
-markup or declines a request, other boards can still show results. To check all six live, run
+markup or declines a request, other boards can still show results. To check all eight live, run
 `cargo test -p dejapply-scraping live_positions -- --ignored`.
 
 ## Architecture
@@ -191,6 +196,9 @@ Each client starts its own server. The desktop app can stay closed.
 | `search_positions`                                                                                      | Reads saved positions with filters and cursor pagination, including posting links, salaries and application matches.                             |
 | `refresh_positions`                                                                                     | Follows search results on one or all boards and saves the listings to Positions.                                                                 |
 | `check_applied`                                                                                         | Finds earlier applications by posting URL, job board id, company (legal forms like "sp. z o.o." ignored) and similar titles.                     |
+| `stage_application`                                                                                     | Saves a pending submission with its listing aliases and the exact PDF.                                                                           |
+| `list_pending_applications`                                                                             | Lists unresolved attempts with their upload paths and SHA-256 hashes.                                                                            |
+| `resolve_application`                                                                                   | Records a verified send once or releases a verified unsent attempt.                                                                              |
 | `record_application`                                                                                    | Saves the posting, salary ranges, cover letter, form answers and a copy of the resume. Refuses likely duplicates unless `allowDuplicate` is set. |
 | `add_timeline_event`                                                                                    | Adds a status change and/or note.                                                                                                                |
 | `search_applications`                                                                                   | Full-text search over company, agency, title, location and posting text, with a status filter.                                                   |
@@ -254,7 +262,7 @@ over without a cursor when changing filters or checking for newer jobs.
 ### Refresh job boards
 
 Call `refresh_positions` with `{"keyword":"React","remote":true,"maxPages":5}` to search
-all six boards concurrently, even while the app is closed. The default is three pages per
+all eight boards concurrently, even while the app is closed. The default is three pages per
 board. Set `maxPages` from 1 to 10, including the starting `page` (default 1). Use
 the `board` values in [Available positions](#available-positions) for a single source,
 for example `{"board":"pracuj","keyword":"Java","page":2}`. An all-board request skips
@@ -266,8 +274,42 @@ Pass its `nextPage` as `page` with the same board and search filters to continue
 a failed page. A null value means the end of the accessible results. The imported count
 includes updates to saved listings and counts each listing once per board per call.
 
-The server's instructions tell the assistant to check before applying, record after, and
-tailor resumes only from facts in the profile.
+For COI, call `refresh_positions` with `{"board":"coi"}`, then `search_positions`
+with `{"board":"coi","limit":50}`. A refresh previews up to 20 listings even when it
+imports more. Use `civil_service` in the same calls for government vacancies.
+
+### Recover an interrupted submission
+
+These MCP tools only update the local tracker. They never submit a form.
+
+1. Call `check_applied` before applying. Inspect both `matches` and `pending`. If an
+   attempt is pending, verify its outcome with the portal before doing anything else.
+2. Immediately before an authorized submission, call `stage_application` with the
+   usual application details, a listing identifier and exactly one of `resumeFileId`
+   (the exported PDF's file ID), `resumePath` (absolute PDF path) or `resumeId`
+   (export now). Include `positionId` to capture a saved group's links and IDs.
+   Add other known links or source IDs in `aliases`.
+
+   ```json
+   {
+     "company": "Example",
+     "title": "Developer",
+     "postingUrl": "https://example.org/jobs/42",
+     "aliases": [{ "source": "coi", "externalId": "123" }],
+     "resumeFileId": 7
+   }
+   ```
+
+3. Proceed only if `staged` is true. Use `attempt.resumeFile.path` and verify its
+   `sha256`. Keep the returned `attemptId`. After interruption, recover it with
+   `list_pending_applications`. Leave uncertain outcomes pending. Even
+   `allowDuplicate` cannot override an unresolved attempt.
+4. After confirming the outcome, call `resolve_application` with
+   `{"attemptId":1,"sent":true}` or `sent:false` for a verified non-submission.
+   A send uses the staged date unless you give `appliedOn`. Retrying the same
+   resolution is safe. If an older client already recorded this send after staging,
+   verify the matching application and PDF, then pass its `existingApplicationId`
+   with `sent:true` to link it without a second journal entry.
 
 ## Duplicate detection
 

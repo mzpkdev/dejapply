@@ -19,6 +19,8 @@ export const boardNames = {
   solid_jobs: "Solid.jobs",
   bulldogjob: "Bulldogjob",
   pracuj: "Pracuj.pl",
+  civil_service: "Civil service",
+  coi: "COI",
   manual: "Manual",
 } satisfies Record<JobBoard, string>;
 
@@ -95,6 +97,8 @@ export function usePositions(query: PositionQuery) {
     useBoard("solid_jobs", query),
     useBoard("bulldogjob", query),
     useBoard("pracuj", query),
+    useBoard("civil_service", query),
+    useBoard("coi", query),
   ]
     .filter((b) => !query.board || query.board === b.board)
     .map((b) => {

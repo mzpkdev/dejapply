@@ -27,6 +27,15 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
 impl Store {
     /// Copies a resume file into the data directory and returns its id.
     pub(crate) fn store_resume_file(&mut self, path: &str, label: Option<&str>) -> Result<i64> {
+        self.import_resume(path, label, false)
+    }
+
+    pub(super) fn import_resume(
+        &mut self,
+        path: &str,
+        label: Option<&str>,
+        require_pdf: bool,
+    ) -> Result<i64> {
         let source = Path::new(path);
         if !source.is_absolute() {
             return Err(Error::invalid(format!(
@@ -34,6 +43,9 @@ impl Store {
             )));
         }
         let bytes = std::fs::read(source).map_err(Error::io(source))?;
+        if require_pdf && !bytes.starts_with(b"%PDF-") {
+            return Err(Error::invalid("staging requires a PDF resume"));
+        }
         let file_name = source
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())

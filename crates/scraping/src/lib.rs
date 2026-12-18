@@ -1,6 +1,8 @@
 //! Read only the public search pages, one request per board and page. No browser
 //! cookies, private API calls, JavaScript execution or per-listing requests.
 mod bulldog;
+mod civil_service;
+mod coi;
 mod pracuj;
 mod protocol;
 mod solid;
@@ -25,7 +27,8 @@ pub fn last_page(board: JobBoard) -> u32 {
         // Public HTML clamps later requests to the first 100 results.
         JobBoard::NoFluffJobs => 5,
         JobBoard::Manual => 0,
-        JobBoard::SolidJobs => 1,
+        JobBoard::CivilService => 200,
+        JobBoard::SolidJobs | JobBoard::Coi => 1,
         JobBoard::JustJoinIt | JobBoard::Bulldogjob | JobBoard::TheProtocol | JobBoard::Pracuj => {
             200
         }
@@ -38,6 +41,8 @@ fn search_url(board: JobBoard, keyword: &str, remote: bool, page: u32) -> Result
         return Err("Invalid search or page number.".into());
     }
     let mut url = match board {
+        JobBoard::Coi => Url::parse("https://www.coi.gov.pl/oferty-pracy").unwrap(),
+        JobBoard::CivilService => return Ok(civil_service::search_url(keyword, remote, page)),
         JobBoard::Manual => return Err("Manual positions cannot be refreshed.".into()),
         JobBoard::Bulldogjob => return bulldog::search_url(keyword, remote, page),
         JobBoard::Pracuj => return pracuj::search_url(keyword, remote, page),
@@ -85,7 +90,11 @@ pub async fn crawl(
     max_pages: u32,
     save: impl FnMut(u32, PositionPage) -> Result<(), String>,
 ) -> Result<(), String> {
-    let client = Client::builder()
+    let mut builder = Client::builder();
+    if board == JobBoard::CivilService {
+        builder = builder.tls_certs_merge([civil_service::issuer()?]);
+    }
+    let client = builder
         .timeout(Duration::from_secs(18))
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("DejaApply/0.1 (desktop job search)")
@@ -98,7 +107,7 @@ pub async fn crawl(
         remote,
         |page| async move {
             let url = search_url(board, keyword, remote, page)?;
-            let mut result = fetch(client, board, url, page).await?;
+            let mut result = fetch(client, board, url, page, keyword).await?;
             result.has_more &= page < last_page(board);
             Ok(result)
         },
@@ -146,6 +155,7 @@ async fn fetch(
     board: JobBoard,
     url: Url,
     page: u32,
+    keyword: &str,
 ) -> Result<PositionPage, String> {
     let mut response = client
         .get(url.clone())
@@ -168,6 +178,8 @@ async fn fetch(
     }
     let html = std::str::from_utf8(&bytes).map_err(|_| INVALID)?;
     match board {
+        JobBoard::Coi => coi::parse(html, keyword),
+        JobBoard::CivilService => civil_service::parse(html),
         JobBoard::Manual => Err("Manual positions cannot be refreshed."),
         JobBoard::NoFluffJobs => no_fluff_jobs(html, page),
         JobBoard::JustJoinIt => just_join_it(html, &url, page),
@@ -274,7 +286,7 @@ fn just_join_more(html: &str, url: &Url, page: u32) -> bool {
     })
 }
 
-fn just_join_it(html: &str, url: &Url, page: u32) -> Result<PositionPage, &'static str> {
+fn next_chunks(html: &str) -> String {
     // Next.js embeds the serialized offer list in one or more JSON string
     // chunks. Decode the chunks as data, then read just the offers array.
     let mut data = String::new();
@@ -285,6 +297,11 @@ fn just_join_it(html: &str, url: &Url, page: u32) -> Result<PositionPage, &'stat
             data.push_str(&text);
         }
     }
+    data
+}
+
+fn just_join_it(html: &str, url: &Url, page: u32) -> Result<PositionPage, &'static str> {
+    let data = next_chunks(html);
     let Some((_, offers)) = data.split_once(r#""offers":["#) else {
         if html.contains(r#""numberOfItems":0,"itemListElement":[]"#) {
             return checked_page(vec![], 0, false);
@@ -372,6 +389,8 @@ fn position(
         work_mode: None,
         seniority: vec![],
         skills: vec![],
+        category: None,
+        salary_text: None,
         salary: None,
         expires_at: None,
     })
@@ -445,26 +464,36 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "contacts both public job boards"]
+    #[ignore = "contacts public job boards"]
     async fn live_positions() {
         for &board in JobBoard::ALL.iter().filter(|&&b| last_page(b) > 0) {
             let mut seen = HashSet::new();
             let mut pages = Vec::new();
-            crawl(board, "java", true, 1, 2, |number, page| {
-                println!(
-                    "{board:?} remote Java {number}: {} listings, more={}",
-                    page.listings.len(),
-                    page.has_more
-                );
-                assert!(!page.listings.is_empty());
-                for p in page.listings {
-                    assert_eq!(p.board, board);
-                    assert_eq!(p.work_mode, Some(WorkMode::Remote));
-                    assert!(seen.insert(p.external_id));
-                }
-                pages.push(number);
-                Ok(())
-            })
+            let public_sector = matches!(board, JobBoard::CivilService | JobBoard::Coi);
+            crawl(
+                board,
+                if public_sector { "" } else { "java" },
+                !public_sector,
+                1,
+                2,
+                |number, page| {
+                    println!(
+                        "{board:?} page {number}: {} listings, more={}",
+                        page.listings.len(),
+                        page.has_more
+                    );
+                    assert!(!page.listings.is_empty());
+                    for p in page.listings {
+                        assert_eq!(p.board, board);
+                        if !public_sector {
+                            assert_eq!(p.work_mode, Some(WorkMode::Remote));
+                        }
+                        assert!(seen.insert(p.external_id));
+                    }
+                    pages.push(number);
+                    Ok(())
+                },
+            )
             .await
             .unwrap();
             assert_eq!(pages.first(), Some(&1));

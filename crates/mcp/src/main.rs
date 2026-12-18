@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use dejapply_core::{
-    AppInfo, Application, ApplicationSummary, AtsText, BasicsPatch, DataDir, DuplicateMatch,
+    AppInfo, Application, ApplicationCheck, ApplicationSummary, AtsText, BasicsPatch, DataDir,
     DuplicateQuery, JobBoard, ManualPosition, NewApplication, NewResume, NewTimelineEvent, Origin,
-    PositionPage, Profile, ProfileItem, ProfileSection, RecordOutcome, Resume, ResumeFile,
-    ResumeSummary, ResumeUpdate, SalaryRange, SearchQuery, Store, Template, TemplateInfo,
-    TimelineEvent, WorkMode,
+    PendingApplication, PositionPage, Profile, ProfileItem, ProfileSection, RecordOutcome,
+    Resolution, Resume, ResumeFile, ResumeSummary, ResumeUpdate, SalaryRange, SearchQuery,
+    StageApplication, StageOutcome, Store, Template, TemplateInfo, TimelineEvent, WorkMode,
 };
 use futures_util::future::join_all;
 use positions::{SavedPositions, SearchPositions};
@@ -28,8 +28,10 @@ dejapply tracks the job applications the user has sent: the posting as it was, t
 what happened since. Its main job is to stop the user applying twice to the same position.
 
 - Before the user applies anywhere, call check_applied with the company (or agency), title \
-and posting URL, and tell the user about any matches.
-- After the user applies, call record_application with everything known about the posting. \
+and posting URL. Report matches. A pending attempt has an unknown outcome. Verify it before any retry.
+- Before an authorized submission with a PDF, stage_application with the posting, listing aliases and exported resumeFileId. Only proceed on staged=true. Never submit to resolve uncertainty.
+- After a staged attempt, resolve_application once the portal confirms the outcome. Use list_pending_applications after interruption.
+- For an application already sent without a checkpoint, call record_application with everything known about the posting. \
 Put the full posting text in `description` as markdown, since postings get taken down. Pass \
 the resume that was sent as an absolute `resumePath`; a copy is kept.
 - record_application refuses likely duplicates and returns the matches. Only retry with \
@@ -75,7 +77,7 @@ struct ScrapeParams {
     keyword: String,
     #[serde(default)]
     remote: bool,
-    /// Starting page (default 1). Solid.jobs exposes one page, No Fluff Jobs up to five.
+    /// Starting page (default 1). COI and Solid.jobs expose one page each, No Fluff Jobs up to five.
     /// When searching all boards, sources past their page limit are skipped.
     #[serde(default = "first_page")]
     page: u32,
@@ -129,6 +131,10 @@ struct ScrapedListing {
     url: String,
     cities: Vec<String>,
     work_mode: Option<WorkMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    salary_text: Option<String>,
     salary: Option<SalaryRange>,
 }
 
@@ -199,9 +205,20 @@ struct IdParams {
 }
 
 #[derive(Serialize, JsonSchema)]
-struct Matches {
-    /// Likely duplicates first.
-    matches: Vec<DuplicateMatch>,
+struct PendingApplications {
+    pending: Vec<PendingApplication>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ResolveParams {
+    attempt_id: i64,
+    /// True only for a verified send. False releases a verified unsent checkpoint.
+    sent: bool,
+    /// If another client already recorded this submission after staging, link its verified id and identical PDF instead of inserting a second row.
+    existing_application_id: Option<i64>,
+    /// Actual submission date (YYYY-MM-DD), defaults to the staged date.
+    applied_on: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -390,6 +407,8 @@ impl Tracker {
                     url: board.posting_url(&p.slug).unwrap_or_default(),
                     cities: p.cities.clone(),
                     work_mode: p.work_mode,
+                    category: p.category.clone(),
+                    salary_text: p.salary_text.clone(),
                     salary: p.salary.clone(),
                 }),
         );
@@ -473,23 +492,59 @@ impl Tracker {
         description = "Check whether the user already applied to a company or position. \
         Matches on posting URL, job board posting id, company name (legal forms like \
         'sp. z o.o.' ignored) and similar titles. Give at least a company, agency, URL, or \
-        source with external id."
+        source with external id. Check pending as well as matches before proceeding."
     )]
     async fn check_applied(
         &self,
         Parameters(query): Parameters<DuplicateQuery>,
-    ) -> ToolResult<Matches> {
+    ) -> ToolResult<ApplicationCheck> {
+        self.with_store(|store| store.check_applied(&query))
+    }
+
+    #[tool(
+        description = "Save a local checkpoint immediately before an authorized portal submission. Supply the record_application fields and exactly one of resumeFileId (preferred exported PDF), resumePath or resumeId. Add positionId or aliases to cover other listings. No form is submitted. Stop if staged is false. Use attempt.resumeFile.path and sha256 for the upload, then resolve_application."
+    )]
+    async fn stage_application(
+        &self,
+        Parameters(input): Parameters<StageApplication>,
+    ) -> ToolResult<StageOutcome> {
+        self.with_store(|store| store.stage_application(input))
+    }
+
+    #[tool(
+        description = "List unresolved local submissions with listing aliases and the exact PDF path and SHA-256. Their portal outcome is unknown. Verify it before retrying.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_pending_applications(&self) -> ToolResult<PendingApplications> {
         self.with_store(|store| {
             store
-                .check_applied(&query)
-                .map(|matches| Matches { matches })
+                .pending_applications()
+                .map(|pending| PendingApplications { pending })
+        })
+    }
+
+    #[tool(
+        description = "Resolve a local checkpoint after verifying the portal outcome. sent=true records the staged application and PDF once. sent=false releases a confirmed unsent attempt. Leave uncertain attempts pending. Never submits a form.",
+        annotations(idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn resolve_application(
+        &self,
+        Parameters(input): Parameters<ResolveParams>,
+    ) -> ToolResult<Resolution> {
+        self.with_store(|store| {
+            store.resolve_application(
+                input.attempt_id,
+                input.sent,
+                input.applied_on.as_deref(),
+                input.existing_application_id,
+            )
         })
     }
 
     #[tool(
         description = "Record a job application the user has sent, with the posting and the \
         resume file. Refuses likely duplicates (returns recorded: false and the matches) unless \
-        allowDuplicate is true."
+        allowDuplicate is true. Pending attempts always block a duplicate. Resolve them first."
     )]
     async fn record_application(
         &self,
@@ -834,6 +889,8 @@ mod position_tests {
                 work_mode: Some(WorkMode::Remote),
                 seniority: vec!["Senior".into()],
                 skills: vec!["React".into()],
+                category: None,
+                salary_text: None,
                 salary: None,
                 expires_at: None,
             }],

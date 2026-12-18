@@ -22,7 +22,8 @@ WITH matches AS (
                    SELECT 1 FROM json_each(l.payload, '$.seniority') WHERE value = :level COLLATE NOCASE
                ))
                AND (:contract IS NULL OR payload ->> '$.salary.contract' = :contract)
-               AND (NOT :paid OR payload ->> '$.salary.max' IS NOT NULL OR payload ->> '$.salary.min' IS NOT NULL)
+               AND (NOT :paid OR payload ->> '$.salary.max' IS NOT NULL OR payload ->> '$.salary.min' IS NOT NULL
+                    OR payload ->> 'salaryText' IS NOT NULL)
                AND (:minimum IS NULL OR (
                    payload ->> '$.salary.currency' = 'PLN' AND payload ->> '$.salary.period' = :period
                    AND coalesce(payload ->> '$.salary.max', payload ->> '$.salary.min') >= :minimum

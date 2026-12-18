@@ -4,8 +4,8 @@ use super::{Store, clean};
 use crate::normalize::{company_key, fts_query, title_key, url_key};
 use crate::time::{date_or_today, now};
 use crate::{
-    Application, ApplicationSummary, DuplicateQuery, Error, NewApplication, NewTimelineEvent,
-    Origin, RecordOutcome, Result, SearchQuery, Status, TimelineEvent,
+    Application, ApplicationSummary, Error, NewApplication, NewTimelineEvent, Origin,
+    RecordOutcome, Result, SearchQuery, Status, TimelineEvent,
 };
 
 const SUMMARY_COLUMNS: &str = "id, company, agency, title, location, work_mode, source, \
@@ -23,22 +23,16 @@ impl Store {
         origin: Origin,
     ) -> Result<RecordOutcome> {
         let new = validate(new)?;
-        let matches = self.check_applied(&DuplicateQuery {
-            company: new.company.clone(),
-            agency: new.agency.clone(),
-            title: Some(new.title.clone()),
-            posting_url: new.posting_url.clone(),
-            source: new.source.clone(),
-            external_id: new.external_id.clone(),
-        })?;
-        if !allow_duplicate && matches.iter().any(|m| m.likely_duplicate) {
+        let query = new.query();
+        let check = self.check_listings(&query, &[])?;
+        if check.blocked(allow_duplicate) {
             return Ok(RecordOutcome {
                 recorded: false,
                 application: None,
-                matches,
+                matches: check.matches,
+                pending: check.pending,
             });
         }
-
         let applied_on = date_or_today(new.applied_on.as_deref(), "appliedOn")?;
         let resume_file_id = match (new.resume_path.as_deref(), new.resume_id) {
             (Some(_), Some(_)) => {
@@ -48,57 +42,24 @@ impl Store {
             (None, Some(resume_id)) => Some(self.export_resume_pdf(resume_id)?.id),
             (None, None) => None,
         };
-        let created_at = now();
-
-        let tx = self.conn.transaction()?;
-        tx.execute(
-            "INSERT INTO applications (
-               company, company_key, agency, agency_key, title, title_key, posting_url, url_key,
-               source, external_id, location, work_mode, salaries, description, cover_letter,
-               answers, resume_file_id, applied_on, status, status_since, created_at
-             ) VALUES (
-               :company, :company_key, :agency, :agency_key, :title, :title_key, :posting_url,
-               :url_key, :source, :external_id, :location, :work_mode, :salaries, :description,
-               :cover_letter, :answers, :resume_file_id, :applied_on, :status, :applied_on, :created_at
-             )",
-            named_params! {
-                ":company": new.company,
-                ":company_key": new.company.as_deref().map(company_key),
-                ":agency": new.agency,
-                ":agency_key": new.agency.as_deref().map(company_key),
-                ":title": new.title,
-                ":title_key": title_key(&new.title),
-                ":posting_url": new.posting_url,
-                ":url_key": new.posting_url.as_deref().map(url_key),
-                ":source": new.source,
-                ":external_id": new.external_id,
-                ":location": new.location,
-                ":work_mode": new.work_mode,
-                ":salaries": serde_json::to_string(&new.salaries)?,
-                ":description": new.description,
-                ":cover_letter": new.cover_letter,
-                ":answers": serde_json::to_string(&new.answers)?,
-                ":resume_file_id": resume_file_id,
-                ":applied_on": applied_on,
-                ":status": Status::Applied,
-                ":created_at": created_at,
-            },
-        )?;
-        let id = tx.last_insert_rowid();
-        insert_event(
-            &tx,
-            id,
-            &applied_on,
-            Some(Status::Applied),
-            new.note.as_deref(),
-            origin,
-        )?;
+        let tx = Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;
+        let check = self.check_listings(&query, &[])?;
+        if check.blocked(allow_duplicate) {
+            return Ok(RecordOutcome {
+                recorded: false,
+                application: None,
+                matches: check.matches,
+                pending: check.pending,
+            });
+        }
+        let id = insert_application(&tx, &new, resume_file_id, &applied_on, origin)?;
         tx.commit()?;
 
         Ok(RecordOutcome {
             recorded: true,
             application: Some(self.application(id)?),
-            matches,
+            matches: check.matches,
+            pending: check.pending,
         })
     }
 
@@ -226,7 +187,61 @@ impl Store {
     }
 }
 
-fn validate(new: NewApplication) -> Result<NewApplication> {
+pub(super) fn insert_application(
+    tx: &Transaction,
+    new: &NewApplication,
+    resume_file_id: Option<i64>,
+    applied_on: &str,
+    origin: Origin,
+) -> Result<i64> {
+    let created_at = now();
+
+    tx.execute(
+            "INSERT INTO applications (
+               company, company_key, agency, agency_key, title, title_key, posting_url, url_key,
+               source, external_id, location, work_mode, salaries, description, cover_letter,
+               answers, resume_file_id, applied_on, status, status_since, created_at
+             ) VALUES (
+               :company, :company_key, :agency, :agency_key, :title, :title_key, :posting_url,
+               :url_key, :source, :external_id, :location, :work_mode, :salaries, :description,
+               :cover_letter, :answers, :resume_file_id, :applied_on, :status, :applied_on, :created_at
+             )",
+            named_params! {
+                ":company": new.company,
+                ":company_key": new.company.as_deref().map(company_key),
+                ":agency": new.agency,
+                ":agency_key": new.agency.as_deref().map(company_key),
+                ":title": new.title,
+                ":title_key": title_key(&new.title),
+                ":posting_url": new.posting_url,
+                ":url_key": new.posting_url.as_deref().map(url_key),
+                ":source": new.source,
+                ":external_id": new.external_id,
+                ":location": new.location,
+                ":work_mode": new.work_mode,
+                ":salaries": serde_json::to_string(&new.salaries)?,
+                ":description": new.description,
+                ":cover_letter": new.cover_letter,
+                ":answers": serde_json::to_string(&new.answers)?,
+                ":resume_file_id": resume_file_id,
+                ":applied_on": applied_on,
+                ":status": Status::Applied,
+                ":created_at": created_at,
+            },
+        )?;
+    let id = tx.last_insert_rowid();
+    insert_event(
+        tx,
+        id,
+        applied_on,
+        Some(Status::Applied),
+        new.note.as_deref(),
+        origin,
+    )?;
+    Ok(id)
+}
+
+pub(super) fn validate(new: NewApplication) -> Result<NewApplication> {
     let title = new.title.trim().to_owned();
     if title.is_empty() {
         return Err(Error::invalid("title is required"));

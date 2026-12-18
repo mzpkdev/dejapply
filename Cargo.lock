@@ -836,6 +836,7 @@ version = "0.1.0"
 dependencies = [
  "dejapply-core",
  "dom_query",
+ "jiff",
  "reqwest",
  "serde",
  "serde_json",

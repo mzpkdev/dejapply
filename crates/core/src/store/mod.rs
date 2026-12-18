@@ -4,6 +4,7 @@ pub(crate) mod positions;
 mod profile;
 mod resume_files;
 mod resumes;
+pub(crate) mod submissions;
 
 use std::time::Duration;
 

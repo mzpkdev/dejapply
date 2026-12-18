@@ -3,4 +3,4 @@ import type { JobBoard } from "./JobBoard.ts";
 import type { SalaryRange } from "./SalaryRange.ts";
 import type { WorkMode } from "./WorkMode.ts";
 
-export type Position = { board: JobBoard, externalId: string, slug: string, title: string, company: string, cities: Array<string>, workMode: WorkMode | null, seniority: Array<string>, skills: Array<string>, salary: SalaryRange | null, expiresAt: string | null, };
+export type Position = { board: JobBoard, externalId: string, slug: string, title: string, company: string, cities: Array<string>, workMode: WorkMode | null, seniority: Array<string>, skills: Array<string>, category?: string, salaryText?: string, salary: SalaryRange | null, expiresAt: string | null, };

@@ -59,6 +59,10 @@ struct Source {
     board: JobBoard,
     external_id: String,
     url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    salary_text: Option<String>,
     salary: Option<SalaryRange>,
     #[serde(skip_serializing_if = "Option::is_none")]
     expires_at: Option<String>,
@@ -70,6 +74,8 @@ impl From<&Position> for Source {
             board: p.board,
             external_id: p.external_id.clone(),
             url: p.board.posting_url(&p.slug).unwrap_or_default(),
+            category: p.category.clone(),
+            salary_text: p.salary_text.clone(),
             salary: p.salary.clone(),
             expires_at: p.expires_at.clone(),
         }

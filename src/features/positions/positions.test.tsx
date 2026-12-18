@@ -91,21 +91,23 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     );
     await click("Test Developer");
     expect(open).toHaveBeenCalledWith(role);
-    expect(host.textContent).toContain("Updating 5 of 6 sources");
+    expect(host.textContent).toContain("Updating 7 of 8 sources");
     expect(sync.mock.calls.map(([board]) => board).toSorted()).toEqual([
       "bulldogjob",
+      "civil_service",
+      "coi",
       "just_join_it",
       "no_fluff_jobs",
       "pracuj",
       "solid_jobs",
       "the_protocol",
     ]);
-    expect(sync).toHaveBeenCalledTimes(6);
+    expect(sync).toHaveBeenCalledTimes(8);
     // A slow source does not hold the other board's scheduled update.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(180_000);
     });
-    expect(sync).toHaveBeenCalledTimes(7);
+    expect(sync).toHaveBeenCalledTimes(9);
     expect(sync.mock.lastCall).toEqual(["just_join_it", "", false, 1, true]);
     await act(async () => pending.resolve());
     sync.mockClear();
@@ -154,22 +156,30 @@ test("saved positions stay usable during a slow or failed sync, and local filter
     expect(sync).toHaveBeenCalledTimes(1);
     await click("Search boards");
     expect(sync).toHaveBeenCalledWith(role.board, "", true, 1, false);
-    expect(sync).toHaveBeenCalledTimes(7);
+    expect(sync).toHaveBeenCalledTimes(9);
     expect(sync).toHaveBeenCalledWith("pracuj", "", true, 1, false);
     expect(host.textContent).toContain("Possible duplicate");
     await click("Test Engineer");
     expect(open).toHaveBeenLastCalledWith(earlier);
+    const civil = host.querySelector<HTMLInputElement>('input[type=radio][value="civil_service"]')!;
+    await act(async () => civil.click());
+    expect(local.mock.lastCall?.[0].board).toBe("civil_service");
+    expect(sync).toHaveBeenCalledTimes(9);
+    const coi = host.querySelector<HTMLInputElement>('input[type=radio][value="coi"]')!;
+    await act(async () => coi.click());
+    expect(local.mock.lastCall?.[0].board).toBe("coi");
+    expect(sync).toHaveBeenCalledTimes(9);
     const filter = host.querySelector<HTMLInputElement>('input[type=radio][value="solid_jobs"]')!;
     await act(async () => filter.click());
     expect(local.mock.lastCall?.[0].board).toBe("solid_jobs");
     expect(host.textContent).toContain("Up to 30 public listings");
-    expect(sync).toHaveBeenCalledTimes(7);
+    expect(sync).toHaveBeenCalledTimes(9);
     await click("Search boards");
     expect(sync.mock.lastCall).toEqual(["solid_jobs", "", true, 1, false]);
     await click("Remove");
     expect(dismiss).toHaveBeenCalledWith(8, true);
     expect(host.textContent).toContain("No matching saved positions");
-    expect(sync).toHaveBeenCalledTimes(8);
+    expect(sync).toHaveBeenCalledTimes(10);
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -240,7 +250,7 @@ test("manual positions keep form data on failure and switch to local results aft
     });
     expect(local.mock.lastCall?.[0].board).toBe("manual");
     expect(host.textContent).not.toContain("Refresh");
-    expect(sync).toHaveBeenCalledTimes(6);
+    expect(sync).toHaveBeenCalledTimes(8);
   } finally {
     await act(async () => root.unmount());
     host.remove();
